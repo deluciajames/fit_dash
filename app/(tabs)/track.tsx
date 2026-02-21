@@ -1,0 +1,225 @@
+import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, Alert } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useThemeColors } from '@/constants/colors';
+import { useFitness } from '@/context/FitnessContext';
+import { format, parseISO } from 'date-fns';
+import * as Haptics from 'expo-haptics';
+import { useMemo } from 'react';
+import { EmptyState } from '@/components/EmptyState';
+
+interface QuickAction {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  color: string;
+  bg: string;
+  route: string;
+}
+
+export default function TrackScreen() {
+  const scheme = useColorScheme();
+  const colors = useThemeColors(scheme);
+  const insets = useSafeAreaInsets();
+  const { workouts, nutrition, bodyMetrics } = useFitness();
+
+  const topInset = Platform.OS === 'web' ? 67 : insets.top;
+
+  const actions: QuickAction[] = [
+    { icon: 'barbell', label: 'Workout', color: colors.workout, bg: colors.workoutMuted, route: '/log-workout' },
+    { icon: 'nutrition', label: 'Nutrition', color: colors.nutrition, bg: colors.nutritionMuted, route: '/log-nutrition' },
+    { icon: 'body', label: 'Body', color: colors.body, bg: colors.bodyMuted, route: '/log-body' },
+    { icon: 'cloud-upload', label: 'Import', color: colors.info, bg: colors.infoMuted, route: '/import-data' },
+  ];
+
+  const recentEntries = useMemo(() => {
+    const entries: { id: string; type: string; title: string; subtitle: string; date: string; color: string }[] = [];
+
+    for (const w of workouts.slice(-10).reverse()) {
+      const muscles = [...new Set(w.exercises.map(e => e.muscleGroup))].join(', ');
+      entries.push({
+        id: w.id,
+        type: 'workout',
+        title: `${w.exercises.length} exercises`,
+        subtitle: muscles,
+        date: w.date,
+        color: colors.workout,
+      });
+    }
+    for (const n of nutrition.slice(-10).reverse()) {
+      entries.push({
+        id: n.id,
+        type: 'nutrition',
+        title: `${n.calories} cal`,
+        subtitle: `P: ${n.protein}g  C: ${n.carbs}g  F: ${n.fats}g`,
+        date: n.date,
+        color: colors.nutrition,
+      });
+    }
+    for (const b of bodyMetrics.slice(-10).reverse()) {
+      const parts: string[] = [];
+      if (b.weight) parts.push(`${b.weight} lbs`);
+      if (b.bodyFat) parts.push(`${b.bodyFat}% BF`);
+      entries.push({
+        id: b.id,
+        type: 'body',
+        title: parts.join(' / ') || 'Measurements',
+        subtitle: format(parseISO(b.date), 'MMM d'),
+        date: b.date,
+        color: colors.body,
+      });
+    }
+
+    return entries.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
+  }, [workouts, nutrition, bodyMetrics, colors]);
+
+  const handleAction = (route: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push(route as any);
+  };
+
+  const typeIcon: Record<string, keyof typeof Ionicons.glyphMap> = {
+    workout: 'barbell',
+    nutrition: 'nutrition',
+    body: 'body',
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Platform.OS === 'web' ? 84 : 100 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={{ paddingTop: topInset + 12 }}>
+          <Text style={[styles.title, { color: colors.text }]}>Track</Text>
+        </View>
+
+        <View style={styles.actionsGrid}>
+          {actions.map((action) => (
+            <Pressable
+              key={action.label}
+              onPress={() => handleAction(action.route)}
+              style={({ pressed }) => [
+                styles.actionCard,
+                { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
+                <Ionicons name={action.icon} size={24} color={action.color} />
+              </View>
+              <Text style={[styles.actionLabel, { color: colors.text }]}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Entries</Text>
+
+        {recentEntries.length === 0 ? (
+          <EmptyState
+            icon="add-circle-outline"
+            title="No entries yet"
+            message="Start tracking your workouts, nutrition, and body metrics to see your data here."
+          />
+        ) : (
+          recentEntries.map((entry) => (
+            <View key={entry.id} style={[styles.entryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.entryDot, { backgroundColor: entry.color }]} />
+              <View style={styles.entryContent}>
+                <View style={styles.entryTop}>
+                  <Ionicons name={typeIcon[entry.type] || 'ellipse'} size={14} color={entry.color} />
+                  <Text style={[styles.entryTitle, { color: colors.text }]}>{entry.title}</Text>
+                </View>
+                <Text style={[styles.entrySubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{entry.subtitle}</Text>
+              </View>
+              <Text style={[styles.entryDate, { color: colors.textTertiary }]}>
+                {format(parseISO(entry.date), 'MMM d')}
+              </Text>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  title: {
+    fontSize: 28,
+    fontFamily: 'Outfit_700Bold',
+    letterSpacing: -0.5,
+    marginBottom: 8,
+  },
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  actionCard: {
+    width: '48%',
+    flexGrow: 1,
+    padding: 18,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    gap: 10,
+  },
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionLabel: {
+    fontSize: 14,
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontFamily: 'Outfit_600SemiBold',
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  entryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 10,
+  },
+  entryDot: {
+    width: 4,
+    height: 32,
+    borderRadius: 2,
+  },
+  entryContent: {
+    flex: 1,
+    gap: 2,
+  },
+  entryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  entryTitle: {
+    fontSize: 14,
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  entrySubtitle: {
+    fontSize: 12,
+    fontFamily: 'Outfit_400Regular',
+    marginLeft: 20,
+  },
+  entryDate: {
+    fontSize: 12,
+    fontFamily: 'Outfit_400Regular',
+  },
+});
