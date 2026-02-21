@@ -1,0 +1,110 @@
+Based on my thorough review of all our conversations, here's the comprehensive feature list for a productized fitness data analysis platform:
+
+---
+
+**Data Infrastructure & Integration**
+
+- Multi-platform data import (FitNotes, Hevy, MyFitnessPal, MacroFactor, Samsung Health, Google Fit/Takeout, Zozofit)
+- Unified timeline builder that merges all sources into a single daily row with source-prefixed columns
+- Automatic deduplication and overlap detection across platforms (e.g., Hevy syncing to Samsung Health via Health Connect)
+- Data quality scoring per day/week/month (% of metrics tracked)
+- Device/platform timeline visualization showing which tool was active during each period
+- File upload refresh capability alongside pre-loaded defaults
+- CSV, XLSX, and JSON parsing with error handling for malformed exports
+
+**Dashboard / At-a-Glance**
+
+- Current stats card (weight, body fat %, TDEE, training streak)
+- Weekly snapshot (workouts, avg calories, avg protein, avg steps)
+- Consistency meters showing % of days with workouts, nutrition, and weight logged (current month vs. prior)
+- Phase indicator (bulk/cut/maintenance) with days remaining and target metrics
+- Trend sparklines for weight, body fat, and training frequency over configurable time ranges (3m/6m/1y/all)
+- Workout heatmap (GitHub-style calendar) spanning full FitNotes + Hevy history
+
+**Body Composition Analysis**
+
+- Weight trend chart with dual-line (scale weight + MacroFactor trend weight) and date range selector
+- Multi-source body fat overlay color-coded by source (Withings, Hume, Zozofit) with reliability badges
+- Data source hierarchy enforcement (Zozofit > Hume > Withings for BF%)
+- Rate of change calculation (weekly/monthly) with alerts if pace is outside target range
+- Lean mass vs. fat mass decomposition over time
+- Zozofit scan comparison (side-by-side metrics)
+- Device transition annotations (e.g., Withings → Hume switch in Aug 2025)
+- Body measurement tracking and trending (chest, waist, arms, thighs)
+
+**Training Analysis**
+
+- Workout frequency by week with three-state classification (OFF / INCONSISTENT / ON)
+- "When ON" average vs. true average distinction
+- Streak tracker (current and longest, with historical streak list)
+- Training volume trends (weekly sets per muscle group with exercise-level drill-down)
+- Session analysis (avg exercises, sets, duration per session, trended over time)
+- Exercise progression charts (select any exercise → weight/reps/estimated 1RM over time across FitNotes and Hevy eras)
+- Training split breakdown (volume distribution by muscle group per week/month/year)
+- Absolute load tracking and comparison across periods (not just reps, but actual weight on the bar)
+- Heavy set percentage analysis (% of sets at various weight thresholds by exercise)
+- Rep range distribution analysis (strength/power/hypertrophy/endurance buckets)
+- RPE distribution and tracking (with calibration guidance)
+- Coach program vs. actual adherence comparison (programmed frequency vs. historical reality)
+
+**Nutrition Analysis**
+
+- Daily calorie and macro chart with stacked or toggle view spanning MFP → MacroFactor eras
+- Macro split analysis (actual vs. coach targets like 35P/15F/50C) with adherence percentage
+- Calorie vs. expenditure overlay showing surplus/deficit
+- Consistency scoring (% of days logged per week/month, gap highlighting)
+- Platform timeline indicator showing which nutrition app was active
+- Calorie variance analysis (standard deviation, identifying high-variance periods)
+- Protein target tracking (daily, with % of days hitting threshold)
+
+**Correlations & Insights (the "what actually works" engine)**
+
+- Dual-requirement analysis: scatter plot mapping training frequency vs. calories, color-coded by which criteria were met
+- Success pattern identifier (automated flagging of periods meeting thresholds: 2.5+ workouts/week AND 2,400+ calories AND 185g+ protein)
+- Body composition changes correlated to those success periods
+- Period comparison tool (select any two date ranges → compare training, nutrition, and body comp outcomes)
+- Within-year cycle visualization (monthly body comp overlaid with training/nutrition to reveal oscillations)
+- Timeline overlay showing weight with "success zone" highlighting
+- Year-over-year comparison table
+- Pattern analysis view showing all months that met both criteria
+
+**Goals, Planning & Projections**
+
+- Phase timeline builder (visual roadmap of planned phases like 6-week bulk → 18-week cut)
+- Progress vs. plan tracking (current weight/BF% plotted against target trajectory)
+- Multi-scenario projection engine (conservative/moderate/aggressive based on historical rate of change)
+- Calendar-aware planning (accounting for vacations, sabbaticals, holidays)
+- Weekly check-in view (this week's averages vs. phase targets)
+- Projected milestone dates based on current rate of change
+- Historical reference lookup (what did training/nutrition look like during my leanest year, my best bulk, etc.)
+
+**Progress Photos**
+
+- Upload, date-stamp, and annotate progress photos
+- Client-side only storage (photos never leave the device)
+- Side-by-side comparison view alongside body composition data
+
+**Tracking Compliance & Habit Building**
+
+- Daily habit checklist (weigh-in, nutrition logged, RPE logged, steps tracked)
+- Supplement protocol tracking (creatine, vitamins — binary or dosage)
+- Sleep tracking integration (hours + subjective quality)
+- Subjective metrics (energy, stress, training feel — 1-10 scales)
+- Missing data alerts and nudges
+- 30-day implementation plan for layering in new tracking habits
+
+**Data Explorer**
+
+- Searchable, filterable, sortable unified timeline table
+- Data source coverage map showing which sources have data for each date
+- Export functionality for filtered data
+- Manual entry support for metrics not captured by any app (supplements, sleep quality, stress)
+
+**Recommended future additions (discussed but not yet built)**
+
+- Sleep data integration (Samsung Health / Health Sync)
+- Heart rate variability from wearables
+- Workout timing analysis (AM vs. PM performance)
+- Steps/NEAT consistency tracking with seasonal adjustment (Chicago winter problem)
+- Coach communication/notes section
+- Meal timing relative to workouts
