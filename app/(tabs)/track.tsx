@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, Alert } from 'react-native';
+import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -6,8 +6,10 @@ import { useThemeColors } from '@/constants/colors';
 import { useFitness } from '@/context/FitnessContext';
 import { format, parseISO } from 'date-fns';
 import * as Haptics from 'expo-haptics';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
+import { getApiUrl } from '@/lib/query-client';
+import { fetch } from 'expo/fetch';
 
 interface QuickAction {
   icon: keyof typeof Ionicons.glyphMap;
@@ -21,9 +23,53 @@ export default function TrackScreen() {
   const scheme = useColorScheme();
   const colors = useThemeColors(scheme);
   const insets = useSafeAreaInsets();
-  const { workouts, nutrition, bodyMetrics } = useFitness();
+  const { workouts, nutrition, bodyMetrics, importWorkouts, importNutrition, importBodyMetrics, refreshData } = useFitness();
+  const [seedLoading, setSeedLoading] = useState(false);
+  const [seedProgress, setSeedProgress] = useState('');
 
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
+
+  const handleLoadMyData = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSeedLoading(true);
+    setSeedProgress('Fetching data from server...');
+    try {
+      const baseUrl = getApiUrl();
+      const url = new URL('/api/seed-data', baseUrl);
+      const res = await fetch(url.toString());
+      if (!res.ok) {
+        throw new Error(`Server error: ${res.status}`);
+      }
+      const data = await res.json();
+
+      setSeedProgress(`Importing ${data.summary.workoutDays} workouts...`);
+      if (data.workouts?.length > 0) {
+        await importWorkouts(data.workouts);
+      }
+
+      setSeedProgress(`Importing ${data.summary.nutritionDays} nutrition entries...`);
+      if (data.nutrition?.length > 0) {
+        await importNutrition(data.nutrition);
+      }
+
+      setSeedProgress(`Importing ${data.summary.bodyMetricDays} body metrics...`);
+      if (data.bodyMetrics?.length > 0) {
+        await importBodyMetrics(data.bodyMetrics);
+      }
+
+      setSeedProgress('');
+      await refreshData();
+      Alert.alert(
+        'Data Loaded',
+        `Imported ${data.summary.workoutDays} workouts, ${data.summary.nutritionDays} nutrition days, and ${data.summary.bodyMetricDays} body metrics from ${data.summary.dateRange?.first} to ${data.summary.dateRange?.last}.`
+      );
+    } catch (err: any) {
+      Alert.alert('Import Failed', err.message || 'Something went wrong');
+    } finally {
+      setSeedLoading(false);
+      setSeedProgress('');
+    }
+  };
 
   const actions: QuickAction[] = [
     { icon: 'barbell', label: 'Workout', color: colors.workout, bg: colors.workoutMuted, route: '/log-workout' },
@@ -111,6 +157,32 @@ export default function TrackScreen() {
             </Pressable>
           ))}
         </View>
+
+        <Pressable
+          onPress={handleLoadMyData}
+          disabled={seedLoading}
+          style={({ pressed }) => [
+            styles.seedButton,
+            { backgroundColor: colors.primaryMuted, borderColor: colors.primary, opacity: pressed ? 0.7 : 1 },
+            seedLoading && { opacity: 0.6 },
+          ]}
+        >
+          {seedLoading ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="cloud-download" size={20} color={colors.primary} />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.seedButtonText, { color: colors.primary }]}>
+              {seedLoading ? 'Loading...' : 'Load My Data'}
+            </Text>
+            {seedProgress ? (
+              <Text style={[styles.seedProgressText, { color: colors.textSecondary }]}>{seedProgress}</Text>
+            ) : (
+              <Text style={[styles.seedProgressText, { color: colors.textTertiary }]}>Import 5000+ days of fitness data</Text>
+            )}
+          </View>
+        </Pressable>
 
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Entries</Text>
 
@@ -221,5 +293,23 @@ const styles = StyleSheet.create({
   entryDate: {
     fontSize: 12,
     fontFamily: 'Outfit_400Regular',
+  },
+  seedButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 12,
+    marginTop: 4,
+  },
+  seedButtonText: {
+    fontSize: 15,
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  seedProgressText: {
+    fontSize: 12,
+    fontFamily: 'Outfit_400Regular',
+    marginTop: 2,
   },
 });
