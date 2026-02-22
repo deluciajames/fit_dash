@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo, ReactNode, useCallback } from 'react';
-import * as storage from '@/lib/storage';
+import { getApiUrl } from '@/lib/query-client';
+import { fetch } from 'expo/fetch';
 import type { Workout, NutritionEntry, BodyMetric, SubjectiveEntry } from '@/lib/types';
 
 interface FitnessContextValue {
@@ -23,6 +24,22 @@ interface FitnessContextValue {
 
 const FitnessContext = createContext<FitnessContextValue | null>(null);
 
+async function apiFetch(path: string, options?: { method?: string; body?: string }) {
+  const baseUrl = getApiUrl();
+  const url = new URL(path, baseUrl).toString();
+  const res = await fetch(url, {
+    method: options?.method || 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: options?.body,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`API ${res.status}: ${text}`);
+  }
+  return res.json();
+}
+
 export function FitnessProvider({ children }: { children: ReactNode }) {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [nutrition, setNutrition] = useState<NutritionEntry[]>([]);
@@ -31,17 +48,21 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshData = useCallback(async () => {
-    const [w, n, b, s] = await Promise.all([
-      storage.getWorkouts(),
-      storage.getNutrition(),
-      storage.getBodyMetrics(),
-      storage.getSubjective(),
-    ]);
-    setWorkouts(w);
-    setNutrition(n);
-    setBodyMetrics(b);
-    setSubjective(s);
-    setIsLoading(false);
+    try {
+      const [w, n, b] = await Promise.all([
+        apiFetch('/api/workouts'),
+        apiFetch('/api/nutrition'),
+        apiFetch('/api/body-metrics'),
+      ]);
+      setWorkouts(w);
+      setNutrition(n);
+      setBodyMetrics(b);
+      setSubjective([]);
+    } catch (err) {
+      console.error('Failed to load fitness data:', err);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -49,7 +70,10 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
   }, [refreshData]);
 
   const addWorkout = useCallback(async (w: Workout) => {
-    await storage.saveWorkout(w);
+    await apiFetch('/api/workouts', {
+      method: 'POST',
+      body: JSON.stringify(w),
+    });
     setWorkouts(prev => {
       const idx = prev.findIndex(x => x.id === w.id);
       if (idx >= 0) {
@@ -62,7 +86,10 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addNutrition = useCallback(async (n: NutritionEntry) => {
-    await storage.saveNutritionEntry(n);
+    await apiFetch('/api/nutrition', {
+      method: 'POST',
+      body: JSON.stringify(n),
+    });
     setNutrition(prev => {
       const idx = prev.findIndex(x => x.id === n.id);
       if (idx >= 0) {
@@ -75,7 +102,10 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addBodyMetric = useCallback(async (b: BodyMetric) => {
-    await storage.saveBodyMetric(b);
+    await apiFetch('/api/body-metrics', {
+      method: 'POST',
+      body: JSON.stringify(b),
+    });
     setBodyMetrics(prev => {
       const idx = prev.findIndex(x => x.id === b.id);
       if (idx >= 0) {
@@ -87,46 +117,34 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const addSubjective = useCallback(async (s: SubjectiveEntry) => {
-    await storage.saveSubjectiveEntry(s);
-    setSubjective(prev => {
-      const idx = prev.findIndex(x => x.id === s.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = s;
-        return copy;
-      }
-      return [...prev, s];
-    });
+  const addSubjective = useCallback(async (_s: SubjectiveEntry) => {
+    // subjective entries not stored server-side yet
   }, []);
 
-  const importWorkouts = useCallback(async (w: Workout[]) => {
-    await storage.saveWorkouts(w);
+  const importWorkouts = useCallback(async (_w: Workout[]) => {
     await refreshData();
   }, [refreshData]);
 
-  const importNutrition = useCallback(async (n: NutritionEntry[]) => {
-    await storage.saveNutritionEntries(n);
+  const importNutrition = useCallback(async (_n: NutritionEntry[]) => {
     await refreshData();
   }, [refreshData]);
 
-  const importBodyMetrics = useCallback(async (b: BodyMetric[]) => {
-    await storage.saveBodyMetrics(b);
+  const importBodyMetrics = useCallback(async (_b: BodyMetric[]) => {
     await refreshData();
   }, [refreshData]);
 
   const delWorkout = useCallback(async (id: string) => {
-    await storage.deleteWorkout(id);
+    await apiFetch(`/api/workouts/${id}`, { method: 'DELETE' });
     setWorkouts(prev => prev.filter(w => w.id !== id));
   }, []);
 
   const delNutrition = useCallback(async (id: string) => {
-    await storage.deleteNutritionEntry(id);
+    await apiFetch(`/api/nutrition/${id}`, { method: 'DELETE' });
     setNutrition(prev => prev.filter(n => n.id !== id));
   }, []);
 
   const delBodyMetric = useCallback(async (id: string) => {
-    await storage.deleteBodyMetric(id);
+    await apiFetch(`/api/body-metrics/${id}`, { method: 'DELETE' });
     setBodyMetrics(prev => prev.filter(b => b.id !== id));
   }, []);
 

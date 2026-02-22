@@ -32,33 +32,22 @@ export default function TrackScreen() {
   const handleLoadMyData = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setSeedLoading(true);
-    setSeedProgress('Fetching data from server...');
+    setSeedProgress('Loading data into database...');
     try {
       const baseUrl = getApiUrl();
       const url = new URL('/api/seed-data', baseUrl);
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), {
+        method: 'POST',
+        credentials: 'include',
+      });
       if (!res.ok) {
         throw new Error(`Server error: ${res.status}`);
       }
       const data = await res.json();
 
-      setSeedProgress(`Importing ${data.summary.workoutDays} workouts...`);
-      if (data.workouts?.length > 0) {
-        await importWorkouts(data.workouts);
-      }
-
-      setSeedProgress(`Importing ${data.summary.nutritionDays} nutrition entries...`);
-      if (data.nutrition?.length > 0) {
-        await importNutrition(data.nutrition);
-      }
-
-      setSeedProgress(`Importing ${data.summary.bodyMetricDays} body metrics...`);
-      if (data.bodyMetrics?.length > 0) {
-        await importBodyMetrics(data.bodyMetrics);
-      }
-
-      setSeedProgress('');
+      setSeedProgress('Refreshing app data...');
       await refreshData();
+
       Alert.alert(
         'Data Loaded',
         `Imported ${data.summary.workoutDays} workouts, ${data.summary.nutritionDays} nutrition days, and ${data.summary.bodyMetricDays} body metrics from ${data.summary.dateRange?.first} to ${data.summary.dateRange?.last}.`
