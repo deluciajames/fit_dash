@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Stack, Redirect } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -14,7 +14,7 @@ import { useThemeColors } from "@/constants/colors";
 
 SplashScreen.preventAutoHideAsync();
 
-function AuthGate() {
+function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const scheme = useColorScheme();
   const colors = useThemeColors(scheme);
@@ -27,26 +27,16 @@ function AuthGate() {
     );
   }
 
-  if (!user) {
-    return (
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="login" />
-      </Stack>
-    );
-  }
-
   return (
-    <FitnessProvider>
-      <Stack screenOptions={{ headerBackTitle: "Back" }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="log-workout" options={{ presentation: 'modal', headerShown: false }} />
-        <Stack.Screen name="log-nutrition" options={{ presentation: 'modal', headerShown: false }} />
-        <Stack.Screen name="log-body" options={{ presentation: 'modal', headerShown: false }} />
-        <Stack.Screen name="import-data" options={{ presentation: 'modal', headerShown: false }} />
-        <Stack.Screen name="exercise-detail" options={{ presentation: 'card', headerShown: false }} />
-      </Stack>
-    </FitnessProvider>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="login" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="log-workout" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="log-nutrition" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="log-body" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="import-data" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="exercise-detail" options={{ presentation: 'card' }} />
+    </Stack>
   );
 }
 
@@ -72,7 +62,9 @@ export default function RootLayout() {
         <GestureHandlerRootView>
           <KeyboardProvider>
             <AuthProvider>
-              <AuthGate />
+              <FitnessProvider>
+                <RootLayoutNav />
+              </FitnessProvider>
             </AuthProvider>
           </KeyboardProvider>
         </GestureHandlerRootView>

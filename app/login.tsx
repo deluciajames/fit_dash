@@ -1,5 +1,6 @@
 import { View, Text, TextInput, StyleSheet, useColorScheme, Platform, Pressable, ActivityIndicator, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/constants/colors';
@@ -9,7 +10,7 @@ export default function LoginScreen() {
   const scheme = useColorScheme();
   const colors = useThemeColors(scheme);
   const insets = useSafeAreaInsets();
-  const { login, register } = useAuth();
+  const { user, login, register } = useAuth();
 
   const [isRegister, setIsRegister] = useState(false);
   const [username, setUsername] = useState('');
@@ -19,6 +20,10 @@ export default function LoginScreen() {
 
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
+
+  if (user) {
+    return <Redirect href="/(tabs)" />;
+  }
 
   const handleSubmit = async () => {
     if (!username.trim() || !password.trim()) {

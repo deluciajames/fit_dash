@@ -50,9 +50,9 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
   const refreshData = useCallback(async () => {
     try {
       const [w, n, b] = await Promise.all([
-        apiFetch('/api/workouts'),
-        apiFetch('/api/nutrition'),
-        apiFetch('/api/body-metrics'),
+        apiFetch('/api/workouts').catch(() => []),
+        apiFetch('/api/nutrition').catch(() => []),
+        apiFetch('/api/body-metrics').catch(() => []),
       ]);
       setWorkouts(w);
       setNutrition(n);
