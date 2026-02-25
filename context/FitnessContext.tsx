@@ -2,12 +2,16 @@ import { createContext, useContext, useState, useEffect, useMemo, ReactNode, use
 import { getApiUrl } from '@/lib/query-client';
 import { fetch } from 'expo/fetch';
 import type { Workout, NutritionEntry, BodyMetric, SubjectiveEntry } from '@/lib/types';
+import type { SupplementPlan, DailyLog, UserGoals } from '@shared/schema';
 
 interface FitnessContextValue {
   workouts: Workout[];
   nutrition: NutritionEntry[];
   bodyMetrics: BodyMetric[];
   subjective: SubjectiveEntry[];
+  supplementPlans: SupplementPlan[];
+  dailyLog: DailyLog | null;
+  goals: UserGoals | null;
   isLoading: boolean;
   addWorkout: (w: Workout) => Promise<void>;
   addNutrition: (n: NutritionEntry) => Promise<void>;
@@ -19,6 +23,11 @@ interface FitnessContextValue {
   deleteWorkout: (id: string) => Promise<void>;
   deleteNutrition: (id: string) => Promise<void>;
   deleteBodyMetric: (id: string) => Promise<void>;
+  addSupplementPlan: (plan: SupplementPlan) => Promise<void>;
+  deleteSupplementPlan: (id: string) => Promise<void>;
+  saveDailyLog: (log: Partial<DailyLog> & { date: string }) => Promise<void>;
+  loadDailyLog: (date: string) => Promise<void>;
+  saveGoals: (goals: Partial<UserGoals>) => Promise<void>;
   refreshData: () => Promise<void>;
 }
 
@@ -40,24 +49,38 @@ async function apiFetch(path: string, options?: { method?: string; body?: string
   return res.json();
 }
 
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function FitnessProvider({ children }: { children: ReactNode }) {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [nutrition, setNutrition] = useState<NutritionEntry[]>([]);
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetric[]>([]);
   const [subjective, setSubjective] = useState<SubjectiveEntry[]>([]);
+  const [supplementPlans, setSupplementPlans] = useState<SupplementPlan[]>([]);
+  const [dailyLog, setDailyLog] = useState<DailyLog | null>(null);
+  const [goals, setGoals] = useState<UserGoals | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshData = useCallback(async () => {
     try {
-      const [w, n, b] = await Promise.all([
+      const [w, n, b, sp, g] = await Promise.all([
         apiFetch('/api/workouts').catch(() => []),
         apiFetch('/api/nutrition').catch(() => []),
         apiFetch('/api/body-metrics').catch(() => []),
+        apiFetch('/api/supplement-plans').catch(() => []),
+        apiFetch('/api/goals').catch(() => null),
       ]);
       setWorkouts(w);
       setNutrition(n);
       setBodyMetrics(b);
       setSubjective([]);
+      setSupplementPlans(sp);
+      setGoals(g);
+      const todayLog = await apiFetch(`/api/daily-logs/${todayStr()}`).catch(() => null);
+      setDailyLog(todayLog);
     } catch (err) {
       console.error('Failed to load fitness data:', err);
     } finally {
@@ -117,9 +140,7 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const addSubjective = useCallback(async (_s: SubjectiveEntry) => {
-    // subjective entries not stored server-side yet
-  }, []);
+  const addSubjective = useCallback(async (_s: SubjectiveEntry) => {}, []);
 
   const importWorkouts = useCallback(async (_w: Workout[]) => {
     await refreshData();
@@ -148,11 +169,78 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     setBodyMetrics(prev => prev.filter(b => b.id !== id));
   }, []);
 
+  const addSupplementPlan = useCallback(async (plan: SupplementPlan) => {
+    await apiFetch('/api/supplement-plans', {
+      method: 'POST',
+      body: JSON.stringify(plan),
+    });
+    setSupplementPlans(prev => {
+      const idx = prev.findIndex(x => x.id === plan.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = plan;
+        return copy;
+      }
+      return [...prev, plan];
+    });
+  }, []);
+
+  const delSupplementPlan = useCallback(async (id: string) => {
+    await apiFetch(`/api/supplement-plans/${id}`, { method: 'DELETE' });
+    setSupplementPlans(prev => prev.filter(s => s.id !== id));
+  }, []);
+
+  const saveDailyLogFn = useCallback(async (log: Partial<DailyLog> & { date: string }) => {
+    const current = dailyLog;
+    const merged = {
+      id: current?.id || `dl_${log.date}_${Date.now()}`,
+      date: log.date,
+      supplementsTaken: log.supplementsTaken ?? current?.supplementsTaken ?? [],
+      sleepHours: log.sleepHours !== undefined ? log.sleepHours : current?.sleepHours ?? null,
+      sleepQuality: log.sleepQuality !== undefined ? log.sleepQuality : current?.sleepQuality ?? null,
+      moodScore: log.moodScore !== undefined ? log.moodScore : current?.moodScore ?? null,
+      moodNotes: log.moodNotes !== undefined ? log.moodNotes : current?.moodNotes ?? null,
+      alcoholDrinks: log.alcoholDrinks !== undefined ? log.alcoholDrinks : current?.alcoholDrinks ?? null,
+      alcoholNotes: log.alcoholNotes !== undefined ? log.alcoholNotes : current?.alcoholNotes ?? null,
+    };
+    await apiFetch('/api/daily-logs', {
+      method: 'POST',
+      body: JSON.stringify(merged),
+    });
+    setDailyLog({ ...merged, userId: current?.userId || '' } as DailyLog);
+  }, [dailyLog]);
+
+  const loadDailyLogFn = useCallback(async (date: string) => {
+    const log = await apiFetch(`/api/daily-logs/${date}`).catch(() => null);
+    setDailyLog(log);
+  }, []);
+
+  const saveGoalsFn = useCallback(async (g: Partial<UserGoals>) => {
+    const current = goals;
+    const merged = {
+      id: current?.id || `goals_${Date.now()}`,
+      calorieTarget: g.calorieTarget !== undefined ? g.calorieTarget : current?.calorieTarget ?? null,
+      proteinTarget: g.proteinTarget !== undefined ? g.proteinTarget : current?.proteinTarget ?? null,
+      carbsTarget: g.carbsTarget !== undefined ? g.carbsTarget : current?.carbsTarget ?? null,
+      fatsTarget: g.fatsTarget !== undefined ? g.fatsTarget : current?.fatsTarget ?? null,
+      workoutsPerWeek: g.workoutsPerWeek !== undefined ? g.workoutsPerWeek : current?.workoutsPerWeek ?? null,
+      sleepHoursTarget: g.sleepHoursTarget !== undefined ? g.sleepHoursTarget : current?.sleepHoursTarget ?? null,
+    };
+    await apiFetch('/api/goals', {
+      method: 'POST',
+      body: JSON.stringify(merged),
+    });
+    setGoals({ ...merged, userId: current?.userId || '' } as UserGoals);
+  }, [goals]);
+
   const value = useMemo(() => ({
     workouts,
     nutrition,
     bodyMetrics,
     subjective,
+    supplementPlans,
+    dailyLog,
+    goals,
     isLoading,
     addWorkout,
     addNutrition,
@@ -164,8 +252,13 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     deleteWorkout: delWorkout,
     deleteNutrition: delNutrition,
     deleteBodyMetric: delBodyMetric,
+    addSupplementPlan,
+    deleteSupplementPlan: delSupplementPlan,
+    saveDailyLog: saveDailyLogFn,
+    loadDailyLog: loadDailyLogFn,
+    saveGoals: saveGoalsFn,
     refreshData,
-  }), [workouts, nutrition, bodyMetrics, subjective, isLoading, addWorkout, addNutrition, addBodyMetric, addSubjective, importWorkouts, importNutrition, importBodyMetrics, delWorkout, delNutrition, delBodyMetric, refreshData]);
+  }), [workouts, nutrition, bodyMetrics, subjective, supplementPlans, dailyLog, goals, isLoading, addWorkout, addNutrition, addBodyMetric, addSubjective, importWorkouts, importNutrition, importBodyMetrics, delWorkout, delNutrition, delBodyMetric, addSupplementPlan, delSupplementPlan, saveDailyLogFn, loadDailyLogFn, saveGoalsFn, refreshData]);
 
   return (
     <FitnessContext.Provider value={value}>

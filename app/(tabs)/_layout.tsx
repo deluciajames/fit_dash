@@ -18,8 +18,8 @@ function NativeTabLayout() {
         <Label>Dashboard</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="track">
-        <Icon sf={{ default: "plus.circle", selected: "plus.circle.fill" }} />
-        <Label>Track</Label>
+        <Icon sf={{ default: "checkmark.circle", selected: "checkmark.circle.fill" }} />
+        <Label>Today</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="analyze">
         <Icon sf={{ default: "waveform.path.ecg", selected: "waveform.path.ecg" }} />
@@ -79,9 +79,9 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="track"
         options={{
-          title: "Track",
+          title: "Today",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="add-circle" size={22} color={color} />
+            <Ionicons name="checkmark-circle" size={22} color={color} />
           ),
         }}
       />

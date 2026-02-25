@@ -55,6 +55,38 @@ export const bodyMetrics = pgTable("body_metrics", {
   source: text("source").notNull().default("manual"),
 });
 
+export const supplementPlans = pgTable("supplement_plans", {
+  id: varchar("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  dosage: text("dosage"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const dailyLogs = pgTable("daily_logs", {
+  id: varchar("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  date: text("date").notNull(),
+  supplementsTaken: jsonb("supplements_taken").$type<string[]>().default(sql`'[]'::jsonb`),
+  sleepHours: real("sleep_hours"),
+  sleepQuality: integer("sleep_quality"),
+  moodScore: integer("mood_score"),
+  moodNotes: text("mood_notes"),
+  alcoholDrinks: real("alcohol_drinks"),
+  alcoholNotes: text("alcohol_notes"),
+});
+
+export const userGoals = pgTable("user_goals", {
+  id: varchar("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  calorieTarget: integer("calorie_target"),
+  proteinTarget: integer("protein_target"),
+  carbsTarget: integer("carbs_target"),
+  fatsTarget: integer("fats_target"),
+  workoutsPerWeek: integer("workouts_per_week"),
+  sleepHoursTarget: real("sleep_hours_target"),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -62,3 +94,6 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+export type SupplementPlan = typeof supplementPlans.$inferSelect;
+export type DailyLog = typeof dailyLogs.$inferSelect;
+export type UserGoals = typeof userGoals.$inferSelect;

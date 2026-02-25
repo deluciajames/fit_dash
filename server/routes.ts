@@ -365,6 +365,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json({ ok: true });
   });
 
+  app.get("/api/supplement-plans", requireAuth, async (req: Request, res: Response) => {
+    const data = await storage.getSupplementPlans(req.session.userId!);
+    res.json(data.map((s) => ({
+      id: s.id,
+      name: s.name,
+      dosage: s.dosage,
+      active: s.active,
+    })));
+  });
+
+  app.post("/api/supplement-plans", requireAuth, async (req: Request, res: Response) => {
+    await storage.saveSupplementPlan(req.session.userId!, req.body);
+    res.json({ ok: true });
+  });
+
+  app.delete("/api/supplement-plans/:id", requireAuth, async (req: Request, res: Response) => {
+    await storage.deleteSupplementPlan(req.session.userId!, req.params.id);
+    res.json({ ok: true });
+  });
+
+  app.get("/api/daily-logs/:date", requireAuth, async (req: Request, res: Response) => {
+    const log = await storage.getDailyLog(req.session.userId!, req.params.date);
+    res.json(log);
+  });
+
+  app.get("/api/daily-logs", requireAuth, async (req: Request, res: Response) => {
+    const logs = await storage.getDailyLogs(req.session.userId!);
+    res.json(logs);
+  });
+
+  app.post("/api/daily-logs", requireAuth, async (req: Request, res: Response) => {
+    const result = await storage.saveDailyLog(req.session.userId!, req.body);
+    res.json(result);
+  });
+
+  app.get("/api/goals", requireAuth, async (req: Request, res: Response) => {
+    const goals = await storage.getUserGoals(req.session.userId!);
+    res.json(goals);
+  });
+
+  app.post("/api/goals", requireAuth, async (req: Request, res: Response) => {
+    await storage.saveUserGoals(req.session.userId!, req.body);
+    res.json({ ok: true });
+  });
+
   app.post("/api/seed-data", requireAuth, async (req: Request, res: Response) => {
     try {
       const parsed = parseXlsx();

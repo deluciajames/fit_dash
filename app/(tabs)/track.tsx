@@ -4,120 +4,158 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useThemeColors } from '@/constants/colors';
 import { useFitness } from '@/context/FitnessContext';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
-import { EmptyState } from '@/components/EmptyState';
+import { useMemo, useState, useCallback } from 'react';
 import { getApiUrl } from '@/lib/query-client';
 import { fetch } from 'expo/fetch';
+import Svg, { Circle } from 'react-native-svg';
 
-interface QuickAction {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  color: string;
-  bg: string;
-  route: string;
+const MOOD_OPTIONS: { score: number; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
+  { score: 1, icon: 'sad-outline', label: 'Bad' },
+  { score: 2, icon: 'sad', label: 'Low' },
+  { score: 3, icon: 'remove-circle-outline', label: 'Okay' },
+  { score: 4, icon: 'happy-outline', label: 'Good' },
+  { score: 5, icon: 'happy', label: 'Great' },
+];
+
+const SLEEP_PRESETS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9];
+
+function CompletionRing({ percent, size, colors }: { percent: number; size: number; colors: any }) {
+  const strokeWidth = 8;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (percent / 100) * circumference;
+
+  return (
+    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={colors.border}
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={percent >= 100 ? colors.success : colors.primary}
+          strokeWidth={strokeWidth}
+          fill="none"
+          strokeDasharray={`${circumference}`}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      <View style={{ position: 'absolute', alignItems: 'center' }}>
+        <Text style={{ fontSize: 22, fontFamily: 'Outfit_700Bold', color: percent >= 100 ? colors.success : colors.primary }}>
+          {Math.round(percent)}%
+        </Text>
+      </View>
+    </View>
+  );
 }
 
-export default function TrackScreen() {
+export default function TodayScreen() {
   const scheme = useColorScheme();
   const colors = useThemeColors(scheme);
   const insets = useSafeAreaInsets();
-  const { workouts, nutrition, bodyMetrics, importWorkouts, importNutrition, importBodyMetrics, refreshData } = useFitness();
-  const [seedLoading, setSeedLoading] = useState(false);
-  const [seedProgress, setSeedProgress] = useState('');
+  const {
+    workouts, nutrition, bodyMetrics,
+    supplementPlans, dailyLog, goals,
+    saveDailyLog, refreshData,
+  } = useFitness();
 
+  const [seedLoading, setSeedLoading] = useState(false);
+
+  const today = format(new Date(), 'yyyy-MM-dd');
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
+
+  const todayWorkouts = useMemo(() => workouts.filter(w => w.date === today), [workouts, today]);
+  const todayNutrition = useMemo(() => nutrition.filter(n => n.date === today), [nutrition, today]);
+  const todayCals = useMemo(() => todayNutrition.reduce((s, n) => s + n.calories, 0), [todayNutrition]);
+  const todayProtein = useMemo(() => todayNutrition.reduce((s, n) => s + n.protein, 0), [todayNutrition]);
+  const todayCarbs = useMemo(() => todayNutrition.reduce((s, n) => s + n.carbs, 0), [todayNutrition]);
+  const todayFats = useMemo(() => todayNutrition.reduce((s, n) => s + n.fats, 0), [todayNutrition]);
+
+  const supplementsTaken = useMemo(() => (dailyLog?.supplementsTaken as string[]) || [], [dailyLog]);
+
+  const toggleSupplement = useCallback((supId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const current = (dailyLog?.supplementsTaken as string[]) || [];
+    const updated = current.includes(supId)
+      ? current.filter(id => id !== supId)
+      : [...current, supId];
+    saveDailyLog({ date: today, supplementsTaken: updated });
+  }, [dailyLog, today, saveDailyLog]);
+
+  const setMood = useCallback((score: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    saveDailyLog({ date: today, moodScore: score });
+  }, [today, saveDailyLog]);
+
+  const setSleepHours = useCallback((hours: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    saveDailyLog({ date: today, sleepHours: hours });
+  }, [today, saveDailyLog]);
+
+  const setSleepQuality = useCallback((q: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    saveDailyLog({ date: today, sleepQuality: q });
+  }, [today, saveDailyLog]);
+
+  const setAlcoholDrinks = useCallback((drinks: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    saveDailyLog({ date: today, alcoholDrinks: drinks });
+  }, [today, saveDailyLog]);
+
+  const completionPercent = useMemo(() => {
+    const checks: boolean[] = [];
+    if (goals?.calorieTarget) {
+      const ratio = todayCals / goals.calorieTarget;
+      checks.push(ratio >= 0.9 && ratio <= 1.1);
+    }
+    if (goals?.workoutsPerWeek) {
+      checks.push(todayWorkouts.length > 0);
+    }
+    if (goals?.sleepHoursTarget && dailyLog?.sleepHours) {
+      checks.push(dailyLog.sleepHours >= goals.sleepHoursTarget);
+    }
+    const activeSupps = supplementPlans.filter(s => s.active);
+    if (activeSupps.length > 0) {
+      const allTaken = activeSupps.every(s => supplementsTaken.includes(s.id));
+      checks.push(allTaken);
+    }
+    if (dailyLog?.moodScore) {
+      checks.push(true);
+    }
+    if (checks.length === 0) return 0;
+    return (checks.filter(Boolean).length / checks.length) * 100;
+  }, [goals, todayCals, todayWorkouts, dailyLog, supplementPlans, supplementsTaken]);
 
   const handleLoadMyData = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setSeedLoading(true);
-    setSeedProgress('Loading data into database...');
     try {
       const baseUrl = getApiUrl();
       const url = new URL('/api/seed-data', baseUrl);
-      const res = await fetch(url.toString(), {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        throw new Error(`Server error: ${res.status}`);
-      }
+      const res = await fetch(url.toString(), { method: 'POST', credentials: 'include' });
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
       const data = await res.json();
-
-      setSeedProgress('Refreshing app data...');
       await refreshData();
-
-      Alert.alert(
-        'Data Loaded',
-        `Imported ${data.summary.workoutDays} workouts, ${data.summary.nutritionDays} nutrition days, and ${data.summary.bodyMetricDays} body metrics from ${data.summary.dateRange?.first} to ${data.summary.dateRange?.last}.`
-      );
+      Alert.alert('Data Loaded', `Imported ${data.summary.workoutDays} workouts, ${data.summary.nutritionDays} nutrition days, and ${data.summary.bodyMetricDays} body metrics.`);
     } catch (err: any) {
       Alert.alert('Import Failed', err.message || 'Something went wrong');
     } finally {
       setSeedLoading(false);
-      setSeedProgress('');
     }
   };
 
-  const actions: QuickAction[] = [
-    { icon: 'barbell', label: 'Workout', color: colors.workout, bg: colors.workoutMuted, route: '/log-workout' },
-    { icon: 'nutrition', label: 'Nutrition', color: colors.nutrition, bg: colors.nutritionMuted, route: '/log-nutrition' },
-    { icon: 'body', label: 'Body', color: colors.body, bg: colors.bodyMuted, route: '/log-body' },
-    { icon: 'cloud-upload', label: 'Import', color: colors.info, bg: colors.infoMuted, route: '/import-data' },
-  ];
-
-  const recentEntries = useMemo(() => {
-    const entries: { id: string; type: string; title: string; subtitle: string; date: string; color: string }[] = [];
-
-    for (const w of workouts.slice(-10).reverse()) {
-      const muscles = [...new Set(w.exercises.map(e => e.muscleGroup))].join(', ');
-      entries.push({
-        id: w.id,
-        type: 'workout',
-        title: `${w.exercises.length} exercises`,
-        subtitle: muscles,
-        date: w.date,
-        color: colors.workout,
-      });
-    }
-    for (const n of nutrition.slice(-10).reverse()) {
-      entries.push({
-        id: n.id,
-        type: 'nutrition',
-        title: `${n.calories} cal`,
-        subtitle: `P: ${n.protein}g  C: ${n.carbs}g  F: ${n.fats}g`,
-        date: n.date,
-        color: colors.nutrition,
-      });
-    }
-    for (const b of bodyMetrics.slice(-10).reverse()) {
-      const parts: string[] = [];
-      if (b.weight) parts.push(`${b.weight} lbs`);
-      if (b.bodyFat) parts.push(`${b.bodyFat}% BF`);
-      entries.push({
-        id: b.id,
-        type: 'body',
-        title: parts.join(' / ') || 'Measurements',
-        subtitle: format(parseISO(b.date), 'MMM d'),
-        date: b.date,
-        color: colors.body,
-      });
-    }
-
-    return entries.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
-  }, [workouts, nutrition, bodyMetrics, colors]);
-
-  const handleAction = (route: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push(route as any);
-  };
-
-  const typeIcon: Record<string, keyof typeof Ionicons.glyphMap> = {
-    workout: 'barbell',
-    nutrition: 'nutrition',
-    body: 'body',
-  };
+  const hasNoData = workouts.length === 0 && nutrition.length === 0 && bodyMetrics.length === 0;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -126,77 +164,301 @@ export default function TrackScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={{ paddingTop: topInset + 12 }}>
-          <Text style={[styles.title, { color: colors.text }]}>Track</Text>
+          <View style={styles.headerRow}>
+            <View>
+              <Text style={[styles.title, { color: colors.text }]}>Today</Text>
+              <Text style={[styles.dateText, { color: colors.textSecondary }]}>{format(new Date(), 'EEEE, MMMM d')}</Text>
+            </View>
+            <View style={styles.headerActions}>
+              <Pressable onPress={() => router.push('/goals' as any)} hitSlop={8} style={[styles.headerBtn, { backgroundColor: colors.surface }]}>
+                <Ionicons name="flag-outline" size={18} color={colors.textSecondary} />
+              </Pressable>
+              <Pressable onPress={() => router.push('/supplement-plan' as any)} hitSlop={8} style={[styles.headerBtn, { backgroundColor: colors.surface }]}>
+                <Ionicons name="medical-outline" size={18} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+          </View>
         </View>
 
-        <View style={styles.actionsGrid}>
-          {actions.map((action) => (
+        {/* Completion Ring */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.completionRow}>
+            <CompletionRing percent={completionPercent} size={80} colors={colors} />
+            <View style={styles.completionInfo}>
+              <Text style={[styles.completionTitle, { color: colors.text }]}>
+                {completionPercent >= 100 ? 'All goals met!' : 'Daily Progress'}
+              </Text>
+              <Text style={[styles.completionSub, { color: colors.textSecondary }]}>
+                {goals ? 'Track your goals below' : 'Set goals to track progress'}
+              </Text>
+              {!goals && (
+                <Pressable onPress={() => router.push('/goals' as any)} style={[styles.setGoalsBtn, { backgroundColor: colors.primaryMuted }]}>
+                  <Text style={[styles.setGoalsBtnText, { color: colors.primary }]}>Set Goals</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* Workout Section */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Pressable style={styles.sectionRow} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push('/log-workout' as any); }}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.workoutMuted }]}>
+              <Ionicons name="barbell" size={18} color={colors.workout} />
+            </View>
+            <View style={styles.sectionInfo}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Workout</Text>
+              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                {todayWorkouts.length > 0
+                  ? `${todayWorkouts.length} session${todayWorkouts.length > 1 ? 's' : ''} logged`
+                  : 'Not logged yet'}
+              </Text>
+            </View>
+            {todayWorkouts.length > 0 ? (
+              <Ionicons name="checkmark-circle" size={24} color={colors.success} />
+            ) : (
+              <Ionicons name="add-circle-outline" size={24} color={colors.textTertiary} />
+            )}
+          </Pressable>
+        </View>
+
+        {/* Nutrition Section */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Pressable style={styles.sectionRow} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push('/log-nutrition' as any); }}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.nutritionMuted }]}>
+              <Ionicons name="restaurant" size={18} color={colors.nutrition} />
+            </View>
+            <View style={styles.sectionInfo}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Nutrition</Text>
+              {todayNutrition.length > 0 ? (
+                <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                  {todayCals} cal · P {todayProtein}g · C {todayCarbs}g · F {todayFats}g
+                </Text>
+              ) : (
+                <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>Not logged yet</Text>
+              )}
+            </View>
+            {todayNutrition.length > 0 && goals?.calorieTarget ? (
+              <Ionicons
+                name={todayCals >= goals.calorieTarget * 0.9 && todayCals <= goals.calorieTarget * 1.1 ? 'checkmark-circle' : 'ellipse-outline'}
+                size={24}
+                color={todayCals >= goals.calorieTarget * 0.9 && todayCals <= goals.calorieTarget * 1.1 ? colors.success : colors.textTertiary}
+              />
+            ) : (
+              <Ionicons name="add-circle-outline" size={24} color={colors.textTertiary} />
+            )}
+          </Pressable>
+          {goals?.calorieTarget && todayNutrition.length > 0 ? (
+            <View style={[styles.progressBarBg, { backgroundColor: colors.border }]}>
+              <View style={[styles.progressBarFill, { width: `${Math.min((todayCals / goals.calorieTarget) * 100, 100)}%`, backgroundColor: todayCals > goals.calorieTarget * 1.1 ? colors.danger : colors.primary }]} />
+            </View>
+          ) : null}
+        </View>
+
+        {/* Supplements Section */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.sectionRow}>
+            <View style={[styles.iconBadge, { backgroundColor: 'rgba(155, 138, 255, 0.15)' }]}>
+              <Ionicons name="medical" size={18} color="#9B8AFF" />
+            </View>
+            <View style={styles.sectionInfo}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Supplements</Text>
+              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                {supplementPlans.filter(s => s.active).length === 0
+                  ? 'No plan set'
+                  : `${supplementsTaken.length}/${supplementPlans.filter(s => s.active).length} taken`}
+              </Text>
+            </View>
+            {supplementPlans.filter(s => s.active).length > 0 &&
+              supplementsTaken.length === supplementPlans.filter(s => s.active).length ? (
+              <Ionicons name="checkmark-circle" size={24} color={colors.success} />
+            ) : (
+              <Pressable onPress={() => router.push('/supplement-plan' as any)} hitSlop={8}>
+                <Ionicons name="settings-outline" size={20} color={colors.textTertiary} />
+              </Pressable>
+            )}
+          </View>
+          {supplementPlans.filter(s => s.active).map((sup) => (
             <Pressable
-              key={action.label}
-              onPress={() => handleAction(action.route)}
-              style={({ pressed }) => [
-                styles.actionCard,
-                { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
-              ]}
+              key={sup.id}
+              style={styles.checkRow}
+              onPress={() => toggleSupplement(sup.id)}
             >
-              <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
-                <Ionicons name={action.icon} size={24} color={action.color} />
-              </View>
-              <Text style={[styles.actionLabel, { color: colors.text }]}>{action.label}</Text>
+              <Ionicons
+                name={supplementsTaken.includes(sup.id) ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={supplementsTaken.includes(sup.id) ? colors.success : colors.textTertiary}
+              />
+              <Text style={[styles.checkLabel, { color: colors.text, textDecorationLine: supplementsTaken.includes(sup.id) ? 'line-through' : 'none', opacity: supplementsTaken.includes(sup.id) ? 0.6 : 1 }]}>
+                {sup.name}
+              </Text>
+              {sup.dosage ? (
+                <Text style={[styles.checkDosage, { color: colors.textTertiary }]}>{sup.dosage}</Text>
+              ) : null}
             </Pressable>
           ))}
         </View>
 
-        <Pressable
-          onPress={handleLoadMyData}
-          disabled={seedLoading}
-          style={({ pressed }) => [
-            styles.seedButton,
-            { backgroundColor: colors.primaryMuted, borderColor: colors.primary, opacity: pressed ? 0.7 : 1 },
-            seedLoading && { opacity: 0.6 },
-          ]}
-        >
-          {seedLoading ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <Ionicons name="cloud-download" size={20} color={colors.primary} />
-          )}
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.seedButtonText, { color: colors.primary }]}>
-              {seedLoading ? 'Loading...' : 'Load My Data'}
-            </Text>
-            {seedProgress ? (
-              <Text style={[styles.seedProgressText, { color: colors.textSecondary }]}>{seedProgress}</Text>
-            ) : (
-              <Text style={[styles.seedProgressText, { color: colors.textTertiary }]}>Import 5000+ days of fitness data</Text>
-            )}
-          </View>
-        </Pressable>
-
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Entries</Text>
-
-        {recentEntries.length === 0 ? (
-          <EmptyState
-            icon="add-circle-outline"
-            title="No entries yet"
-            message="Start tracking your workouts, nutrition, and body metrics to see your data here."
-          />
-        ) : (
-          recentEntries.map((entry) => (
-            <View key={entry.id} style={[styles.entryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={[styles.entryDot, { backgroundColor: entry.color }]} />
-              <View style={styles.entryContent}>
-                <View style={styles.entryTop}>
-                  <Ionicons name={typeIcon[entry.type] || 'ellipse'} size={14} color={entry.color} />
-                  <Text style={[styles.entryTitle, { color: colors.text }]}>{entry.title}</Text>
-                </View>
-                <Text style={[styles.entrySubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{entry.subtitle}</Text>
-              </View>
-              <Text style={[styles.entryDate, { color: colors.textTertiary }]}>
-                {format(parseISO(entry.date), 'MMM d')}
+        {/* Sleep Section */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.sectionRow}>
+            <View style={[styles.iconBadge, { backgroundColor: 'rgba(155, 138, 255, 0.15)' }]}>
+              <Ionicons name="moon" size={18} color="#9B8AFF" />
+            </View>
+            <View style={styles.sectionInfo}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Sleep</Text>
+              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                {dailyLog?.sleepHours ? `${dailyLog.sleepHours}h logged` : 'Not logged yet'}
+                {goals?.sleepHoursTarget && dailyLog?.sleepHours ? ` / ${goals.sleepHoursTarget}h goal` : ''}
               </Text>
             </View>
-          ))
+            {dailyLog?.sleepHours && goals?.sleepHoursTarget && dailyLog.sleepHours >= goals.sleepHoursTarget ? (
+              <Ionicons name="checkmark-circle" size={24} color={colors.success} />
+            ) : null}
+          </View>
+          <View style={styles.presetRow}>
+            {SLEEP_PRESETS.map((h) => (
+              <Pressable
+                key={h}
+                onPress={() => setSleepHours(h)}
+                style={[
+                  styles.presetChip,
+                  { backgroundColor: dailyLog?.sleepHours === h ? colors.primary : colors.background, borderColor: dailyLog?.sleepHours === h ? colors.primary : colors.border },
+                ]}
+              >
+                <Text style={[styles.presetText, { color: dailyLog?.sleepHours === h ? '#fff' : colors.text }]}>{h}h</Text>
+              </Pressable>
+            ))}
+          </View>
+          {dailyLog?.sleepHours ? (
+            <View style={styles.qualityRow}>
+              <Text style={[styles.qualityLabel, { color: colors.textSecondary }]}>Quality:</Text>
+              {[1, 2, 3, 4, 5].map((q) => (
+                <Pressable key={q} onPress={() => setSleepQuality(q)}>
+                  <Ionicons
+                    name={q <= (dailyLog?.sleepQuality || 0) ? 'star' : 'star-outline'}
+                    size={22}
+                    color={q <= (dailyLog?.sleepQuality || 0) ? colors.accent : colors.textTertiary}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Mood Section */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.sectionRow}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.accentMuted }]}>
+              <Ionicons name="happy" size={18} color={colors.accent} />
+            </View>
+            <View style={styles.sectionInfo}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Mood</Text>
+              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                {dailyLog?.moodScore ? MOOD_OPTIONS.find(m => m.score === dailyLog.moodScore)?.label || 'Logged' : 'How are you feeling?'}
+              </Text>
+            </View>
+            {dailyLog?.moodScore ? (
+              <Ionicons name={MOOD_OPTIONS.find(m => m.score === dailyLog.moodScore)?.icon || 'happy'} size={24} color={colors.accent} />
+            ) : null}
+          </View>
+          <View style={styles.moodRow}>
+            {MOOD_OPTIONS.map((m) => (
+              <Pressable
+                key={m.score}
+                onPress={() => setMood(m.score)}
+                style={[
+                  styles.moodBtn,
+                  {
+                    backgroundColor: dailyLog?.moodScore === m.score ? colors.accentMuted : colors.background,
+                    borderColor: dailyLog?.moodScore === m.score ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <Ionicons name={m.icon} size={24} color={dailyLog?.moodScore === m.score ? colors.accent : colors.textSecondary} />
+                <Text style={[styles.moodLabel, { color: dailyLog?.moodScore === m.score ? colors.accent : colors.textSecondary }]}>{m.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {/* Alcohol Section */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.sectionRow}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.dangerMuted }]}>
+              <Ionicons name="wine" size={18} color={colors.danger} />
+            </View>
+            <View style={styles.sectionInfo}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Alcohol</Text>
+              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+                {dailyLog?.alcoholDrinks != null && dailyLog.alcoholDrinks > 0
+                  ? `${dailyLog.alcoholDrinks} drink${dailyLog.alcoholDrinks !== 1 ? 's' : ''}`
+                  : dailyLog?.alcoholDrinks === 0 ? 'None today' : 'Not logged'}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.alcoholRow}>
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <Pressable
+                key={n}
+                onPress={() => setAlcoholDrinks(n)}
+                style={[
+                  styles.alcoholBtn,
+                  {
+                    backgroundColor: dailyLog?.alcoholDrinks === n ? (n === 0 ? colors.successMuted : colors.dangerMuted) : colors.background,
+                    borderColor: dailyLog?.alcoholDrinks === n ? (n === 0 ? colors.success : colors.danger) : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.alcoholBtnText, { color: dailyLog?.alcoholDrinks === n ? (n === 0 ? colors.success : colors.danger) : colors.text }]}>
+                  {n === 0 ? 'None' : n}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {/* Quick Actions */}
+        <View style={styles.quickRow}>
+          <Pressable
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push('/log-body' as any); }}
+            style={[styles.quickBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Ionicons name="body" size={18} color={colors.body} />
+            <Text style={[styles.quickBtnText, { color: colors.text }]}>Body</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push('/import-data' as any); }}
+            style={[styles.quickBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Ionicons name="cloud-upload" size={18} color={colors.info} />
+            <Text style={[styles.quickBtnText, { color: colors.text }]}>Import</Text>
+          </Pressable>
+        </View>
+
+        {/* Seed data section */}
+        {hasNoData && (
+          <Pressable
+            onPress={handleLoadMyData}
+            disabled={seedLoading}
+            style={({ pressed }) => [
+              styles.seedButton,
+              { backgroundColor: colors.primaryMuted, borderColor: colors.primary, opacity: pressed ? 0.7 : 1 },
+              seedLoading && { opacity: 0.6 },
+            ]}
+          >
+            {seedLoading ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons name="cloud-download" size={20} color={colors.primary} />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.seedButtonText, { color: colors.primary }]}>
+                {seedLoading ? 'Loading...' : 'Load My Data'}
+              </Text>
+              <Text style={[styles.seedSubText, { color: colors.textTertiary }]}>Import 5000+ days of fitness data</Text>
+            </View>
+          </Pressable>
         )}
       </ScrollView>
     </View>
@@ -204,101 +466,45 @@ export default function TrackScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    gap: 12,
-  },
-  title: {
-    fontSize: 28,
-    fontFamily: 'Outfit_700Bold',
-    letterSpacing: -0.5,
-    marginBottom: 8,
-  },
-  actionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  actionCard: {
-    width: '48%',
-    flexGrow: 1,
-    padding: 18,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 10,
-  },
-  actionIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionLabel: {
-    fontSize: 14,
-    fontFamily: 'Outfit_600SemiBold',
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontFamily: 'Outfit_600SemiBold',
-    marginTop: 12,
-    marginBottom: 4,
-  },
-  entryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 10,
-  },
-  entryDot: {
-    width: 4,
-    height: 32,
-    borderRadius: 2,
-  },
-  entryContent: {
-    flex: 1,
-    gap: 2,
-  },
-  entryTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  entryTitle: {
-    fontSize: 14,
-    fontFamily: 'Outfit_600SemiBold',
-  },
-  entrySubtitle: {
-    fontSize: 12,
-    fontFamily: 'Outfit_400Regular',
-    marginLeft: 20,
-  },
-  entryDate: {
-    fontSize: 12,
-    fontFamily: 'Outfit_400Regular',
-  },
-  seedButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 12,
-    marginTop: 4,
-  },
-  seedButtonText: {
-    fontSize: 15,
-    fontFamily: 'Outfit_600SemiBold',
-  },
-  seedProgressText: {
-    fontSize: 12,
-    fontFamily: 'Outfit_400Regular',
-    marginTop: 2,
-  },
+  screen: { flex: 1 },
+  scrollContent: { paddingHorizontal: 20, gap: 10 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+  headerActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  headerBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 28, fontFamily: 'Outfit_700Bold', letterSpacing: -0.5 },
+  dateText: { fontSize: 14, fontFamily: 'Outfit_400Regular', marginTop: 2 },
+  card: { borderRadius: 14, borderWidth: 1, padding: 16 },
+  completionRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  completionInfo: { flex: 1 },
+  completionTitle: { fontSize: 17, fontFamily: 'Outfit_700Bold' },
+  completionSub: { fontSize: 13, fontFamily: 'Outfit_400Regular', marginTop: 2 },
+  setGoalsBtn: { marginTop: 8, paddingVertical: 6, paddingHorizontal: 14, borderRadius: 8, alignSelf: 'flex-start' },
+  setGoalsBtnText: { fontSize: 13, fontFamily: 'Outfit_600SemiBold' },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconBadge: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  sectionInfo: { flex: 1 },
+  sectionTitle: { fontSize: 15, fontFamily: 'Outfit_600SemiBold' },
+  sectionSub: { fontSize: 12, fontFamily: 'Outfit_400Regular', marginTop: 1 },
+  progressBarBg: { height: 4, borderRadius: 2, marginTop: 12 },
+  progressBarFill: { height: 4, borderRadius: 2 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, paddingLeft: 4 },
+  checkLabel: { fontSize: 14, fontFamily: 'Outfit_500Medium', flex: 1 },
+  checkDosage: { fontSize: 12, fontFamily: 'Outfit_400Regular' },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  presetChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1 },
+  presetText: { fontSize: 13, fontFamily: 'Outfit_600SemiBold' },
+  qualityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
+  qualityLabel: { fontSize: 13, fontFamily: 'Outfit_500Medium', marginRight: 4 },
+  moodRow: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  moodBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, borderWidth: 1, gap: 4 },
+  moodLabel: { fontSize: 11, fontFamily: 'Outfit_500Medium' },
+  alcoholRow: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  alcoholBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  alcoholBtnText: { fontSize: 14, fontFamily: 'Outfit_600SemiBold' },
+  quickRow: { flexDirection: 'row', gap: 10 },
+  quickBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1 },
+  quickBtnText: { fontSize: 14, fontFamily: 'Outfit_600SemiBold' },
+  seedButton: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1, gap: 12 },
+  seedButtonText: { fontSize: 15, fontFamily: 'Outfit_600SemiBold' },
+  seedSubText: { fontSize: 12, fontFamily: 'Outfit_400Regular', marginTop: 2 },
 });

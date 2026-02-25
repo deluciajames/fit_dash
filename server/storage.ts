@@ -5,6 +5,9 @@ import {
   workouts,
   nutritionEntries,
   bodyMetrics,
+  supplementPlans,
+  dailyLogs,
+  userGoals,
   type User,
   type InsertUser,
 } from "@shared/schema";
@@ -223,4 +226,125 @@ export async function clearUserData(userId: string) {
   await db.delete(workouts).where(eq(workouts.userId, userId));
   await db.delete(nutritionEntries).where(eq(nutritionEntries.userId, userId));
   await db.delete(bodyMetrics).where(eq(bodyMetrics.userId, userId));
+}
+
+export async function getSupplementPlans(userId: string) {
+  return db.select().from(supplementPlans).where(eq(supplementPlans.userId, userId));
+}
+
+export async function saveSupplementPlan(userId: string, plan: any) {
+  const existing = await db
+    .select()
+    .from(supplementPlans)
+    .where(and(eq(supplementPlans.id, plan.id), eq(supplementPlans.userId, userId)));
+
+  if (existing.length > 0) {
+    await db
+      .update(supplementPlans)
+      .set({ name: plan.name, dosage: plan.dosage, active: plan.active ?? true })
+      .where(eq(supplementPlans.id, plan.id));
+  } else {
+    await db.insert(supplementPlans).values({
+      id: plan.id,
+      userId,
+      name: plan.name,
+      dosage: plan.dosage || null,
+      active: plan.active ?? true,
+    });
+  }
+}
+
+export async function deleteSupplementPlan(userId: string, id: string) {
+  await db.delete(supplementPlans).where(and(eq(supplementPlans.id, id), eq(supplementPlans.userId, userId)));
+}
+
+export async function getDailyLog(userId: string, date: string) {
+  const [log] = await db
+    .select()
+    .from(dailyLogs)
+    .where(and(eq(dailyLogs.userId, userId), eq(dailyLogs.date, date)));
+  return log || null;
+}
+
+export async function getDailyLogs(userId: string) {
+  return db.select().from(dailyLogs).where(eq(dailyLogs.userId, userId));
+}
+
+export async function saveDailyLog(userId: string, log: any) {
+  const existing = await db
+    .select()
+    .from(dailyLogs)
+    .where(and(eq(dailyLogs.userId, userId), eq(dailyLogs.date, log.date)));
+
+  if (existing.length > 0) {
+    await db
+      .update(dailyLogs)
+      .set({
+        supplementsTaken: log.supplementsTaken ?? [],
+        sleepHours: log.sleepHours ?? null,
+        sleepQuality: log.sleepQuality ?? null,
+        moodScore: log.moodScore ?? null,
+        moodNotes: log.moodNotes ?? null,
+        alcoholDrinks: log.alcoholDrinks ?? null,
+        alcoholNotes: log.alcoholNotes ?? null,
+      })
+      .where(and(eq(dailyLogs.userId, userId), eq(dailyLogs.date, log.date)));
+    return existing[0];
+  } else {
+    const [created] = await db
+      .insert(dailyLogs)
+      .values({
+        id: log.id,
+        userId,
+        date: log.date,
+        supplementsTaken: log.supplementsTaken ?? [],
+        sleepHours: log.sleepHours ?? null,
+        sleepQuality: log.sleepQuality ?? null,
+        moodScore: log.moodScore ?? null,
+        moodNotes: log.moodNotes ?? null,
+        alcoholDrinks: log.alcoholDrinks ?? null,
+        alcoholNotes: log.alcoholNotes ?? null,
+      })
+      .returning();
+    return created;
+  }
+}
+
+export async function getUserGoals(userId: string) {
+  const [goals] = await db.select().from(userGoals).where(eq(userGoals.userId, userId));
+  return goals || null;
+}
+
+export async function saveUserGoals(userId: string, goals: any) {
+  const existing = await db.select().from(userGoals).where(eq(userGoals.userId, userId));
+
+  if (existing.length > 0) {
+    await db
+      .update(userGoals)
+      .set({
+        calorieTarget: goals.calorieTarget ?? null,
+        proteinTarget: goals.proteinTarget ?? null,
+        carbsTarget: goals.carbsTarget ?? null,
+        fatsTarget: goals.fatsTarget ?? null,
+        workoutsPerWeek: goals.workoutsPerWeek ?? null,
+        sleepHoursTarget: goals.sleepHoursTarget ?? null,
+      })
+      .where(eq(userGoals.userId, userId));
+    return existing[0];
+  } else {
+    const [created] = await db
+      .insert(userGoals)
+      .values({
+        id: goals.id,
+        userId,
+        calorieTarget: goals.calorieTarget ?? null,
+        proteinTarget: goals.proteinTarget ?? null,
+        carbsTarget: goals.carbsTarget ?? null,
+        fatsTarget: goals.fatsTarget ?? null,
+        workoutsPerWeek: goals.workoutsPerWeek ?? null,
+        sleepHoursTarget: goals.sleepHoursTarget ?? null,
+      })
+      .returning();
+    return created;
+  }
 }

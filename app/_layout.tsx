@@ -36,6 +36,8 @@ function RootLayoutNav() {
       <Stack.Screen name="log-body" options={{ presentation: 'modal' }} />
       <Stack.Screen name="import-data" options={{ presentation: 'modal' }} />
       <Stack.Screen name="exercise-detail" options={{ presentation: 'card' }} />
+      <Stack.Screen name="supplement-plan" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="goals" options={{ presentation: 'modal' }} />
     </Stack>
   );
 }
