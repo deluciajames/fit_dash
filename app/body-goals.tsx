@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, useColorScheme, TextInput, Pressable, FlatList,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { useThemeColors } from '@/constants/colors';
@@ -87,6 +87,17 @@ export default function BodyGoalsScreen() {
   const [startValue, setStartValue] = useState('');
   const [goalValue, setGoalValue] = useState('');
   const [note, setNote] = useState('');
+  const initialPopulated = useRef(false);
+
+  useEffect(() => {
+    if (!initialPopulated.current && bodyMetrics.length > 0) {
+      const earliest = getEarliestValue(bodyMetrics, selectedMetric.name);
+      if (earliest != null) {
+        setStartValue(String(earliest));
+      }
+      initialPopulated.current = true;
+    }
+  }, [bodyMetrics]);
 
   const suggestedStart = useMemo(() => {
     const val = getEarliestValue(bodyMetrics, selectedMetric.name);
