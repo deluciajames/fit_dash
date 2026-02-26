@@ -8,6 +8,7 @@ import {
   supplementPlans,
   dailyLogs,
   userGoals,
+  bodyGoals,
   type User,
   type InsertUser,
 } from "@shared/schema";
@@ -349,4 +350,42 @@ export async function saveUserGoals(userId: string, goals: any) {
       .returning();
     return created;
   }
+}
+
+export async function getBodyGoals(userId: string) {
+  return db.select().from(bodyGoals).where(eq(bodyGoals.userId, userId));
+}
+
+export async function saveBodyGoal(userId: string, goal: any) {
+  const existing = await db
+    .select()
+    .from(bodyGoals)
+    .where(and(eq(bodyGoals.id, goal.id), eq(bodyGoals.userId, userId)));
+
+  if (existing.length > 0) {
+    await db
+      .update(bodyGoals)
+      .set({
+        metricName: goal.metricName,
+        startValue: goal.startValue,
+        goalValue: goal.goalValue,
+        unit: goal.unit,
+        inspirationNote: goal.inspirationNote ?? null,
+      })
+      .where(eq(bodyGoals.id, goal.id));
+  } else {
+    await db.insert(bodyGoals).values({
+      id: goal.id,
+      userId,
+      metricName: goal.metricName,
+      startValue: goal.startValue,
+      goalValue: goal.goalValue,
+      unit: goal.unit,
+      inspirationNote: goal.inspirationNote ?? null,
+    });
+  }
+}
+
+export async function deleteBodyGoal(userId: string, id: string) {
+  await db.delete(bodyGoals).where(and(eq(bodyGoals.id, id), eq(bodyGoals.userId, userId)));
 }

@@ -89,6 +89,16 @@ export const userGoals = pgTable("user_goals", {
   sleepHoursTarget: real("sleep_hours_target"),
 });
 
+export const bodyGoals = pgTable("body_goals", {
+  id: varchar("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  metricName: text("metric_name").notNull(),
+  startValue: real("start_value").notNull(),
+  goalValue: real("goal_value").notNull(),
+  unit: text("unit").notNull(),
+  inspirationNote: text("inspiration_note"),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -99,3 +109,4 @@ export type User = typeof users.$inferSelect;
 export type SupplementPlan = typeof supplementPlans.$inferSelect;
 export type DailyLog = typeof dailyLogs.$inferSelect;
 export type UserGoals = typeof userGoals.$inferSelect;
+export type BodyGoal = typeof bodyGoals.$inferSelect;

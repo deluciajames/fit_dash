@@ -412,6 +412,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json({ ok: true });
   });
 
+  app.get("/api/body-goals", requireAuth, async (req: Request, res: Response) => {
+    const goals = await storage.getBodyGoals(req.session.userId!);
+    res.json(goals.map((g) => ({
+      id: g.id,
+      metricName: g.metricName,
+      startValue: g.startValue,
+      goalValue: g.goalValue,
+      unit: g.unit,
+      inspirationNote: g.inspirationNote,
+    })));
+  });
+
+  app.post("/api/body-goals", requireAuth, async (req: Request, res: Response) => {
+    await storage.saveBodyGoal(req.session.userId!, req.body);
+    res.json({ ok: true });
+  });
+
+  app.delete("/api/body-goals/:id", requireAuth, async (req: Request, res: Response) => {
+    await storage.deleteBodyGoal(req.session.userId!, req.params.id);
+    res.json({ ok: true });
+  });
+
   app.post("/api/seed-data", requireAuth, async (req: Request, res: Response) => {
     try {
       const parsed = parseXlsx();

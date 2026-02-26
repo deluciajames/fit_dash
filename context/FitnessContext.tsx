@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useMemo, ReactNode, use
 import { getApiUrl } from '@/lib/query-client';
 import { fetch } from 'expo/fetch';
 import type { Workout, NutritionEntry, BodyMetric, SubjectiveEntry } from '@/lib/types';
-import type { SupplementPlan, DailyLog, UserGoals } from '@shared/schema';
+import type { SupplementPlan, DailyLog, UserGoals, BodyGoal } from '@shared/schema';
 
 interface FitnessContextValue {
   workouts: Workout[];
@@ -25,6 +25,9 @@ interface FitnessContextValue {
   deleteBodyMetric: (id: string) => Promise<void>;
   addSupplementPlan: (plan: SupplementPlan) => Promise<void>;
   deleteSupplementPlan: (id: string) => Promise<void>;
+  bodyGoals: BodyGoal[];
+  addBodyGoal: (goal: BodyGoal) => Promise<void>;
+  deleteBodyGoal: (id: string) => Promise<void>;
   saveDailyLog: (log: Partial<DailyLog> & { date: string }) => Promise<void>;
   loadDailyLog: (date: string) => Promise<void>;
   saveGoals: (goals: Partial<UserGoals>) => Promise<void>;
@@ -62,16 +65,18 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
   const [supplementPlans, setSupplementPlans] = useState<SupplementPlan[]>([]);
   const [dailyLog, setDailyLog] = useState<DailyLog | null>(null);
   const [goals, setGoals] = useState<UserGoals | null>(null);
+  const [bodyGoals, setBodyGoals] = useState<BodyGoal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshData = useCallback(async () => {
     try {
-      const [w, n, b, sp, g] = await Promise.all([
+      const [w, n, b, sp, g, bg] = await Promise.all([
         apiFetch('/api/workouts').catch(() => []),
         apiFetch('/api/nutrition').catch(() => []),
         apiFetch('/api/body-metrics').catch(() => []),
         apiFetch('/api/supplement-plans').catch(() => []),
         apiFetch('/api/goals').catch(() => null),
+        apiFetch('/api/body-goals').catch(() => []),
       ]);
       setWorkouts(w);
       setNutrition(n);
@@ -79,6 +84,7 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
       setSubjective([]);
       setSupplementPlans(sp);
       setGoals(g);
+      setBodyGoals(bg);
       const todayLog = await apiFetch(`/api/daily-logs/${todayStr()}`).catch(() => null);
       setDailyLog(todayLog);
     } catch (err) {
@@ -190,6 +196,27 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     setSupplementPlans(prev => prev.filter(s => s.id !== id));
   }, []);
 
+  const addBodyGoalFn = useCallback(async (goal: BodyGoal) => {
+    await apiFetch('/api/body-goals', {
+      method: 'POST',
+      body: JSON.stringify(goal),
+    });
+    setBodyGoals(prev => {
+      const idx = prev.findIndex(g => g.id === goal.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = goal;
+        return copy;
+      }
+      return [...prev, goal];
+    });
+  }, []);
+
+  const delBodyGoal = useCallback(async (id: string) => {
+    await apiFetch(`/api/body-goals/${id}`, { method: 'DELETE' });
+    setBodyGoals(prev => prev.filter(g => g.id !== id));
+  }, []);
+
   const saveDailyLogFn = useCallback(async (log: Partial<DailyLog> & { date: string }) => {
     const current = dailyLog;
     const merged = {
@@ -241,6 +268,7 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     supplementPlans,
     dailyLog,
     goals,
+    bodyGoals,
     isLoading,
     addWorkout,
     addNutrition,
@@ -254,11 +282,13 @@ export function FitnessProvider({ children }: { children: ReactNode }) {
     deleteBodyMetric: delBodyMetric,
     addSupplementPlan,
     deleteSupplementPlan: delSupplementPlan,
+    addBodyGoal: addBodyGoalFn,
+    deleteBodyGoal: delBodyGoal,
     saveDailyLog: saveDailyLogFn,
     loadDailyLog: loadDailyLogFn,
     saveGoals: saveGoalsFn,
     refreshData,
-  }), [workouts, nutrition, bodyMetrics, subjective, supplementPlans, dailyLog, goals, isLoading, addWorkout, addNutrition, addBodyMetric, addSubjective, importWorkouts, importNutrition, importBodyMetrics, delWorkout, delNutrition, delBodyMetric, addSupplementPlan, delSupplementPlan, saveDailyLogFn, loadDailyLogFn, saveGoalsFn, refreshData]);
+  }), [workouts, nutrition, bodyMetrics, subjective, supplementPlans, dailyLog, goals, bodyGoals, isLoading, addWorkout, addNutrition, addBodyMetric, addSubjective, importWorkouts, importNutrition, importBodyMetrics, delWorkout, delNutrition, delBodyMetric, addSupplementPlan, delSupplementPlan, addBodyGoalFn, delBodyGoal, saveDailyLogFn, loadDailyLogFn, saveGoalsFn, refreshData]);
 
   return (
     <FitnessContext.Provider value={value}>

@@ -12,11 +12,48 @@ import { SegmentedControl } from '@/components/FormInput';
 import { EmptyState } from '@/components/EmptyState';
 import * as analysis from '@/lib/analysis';
 
+const BODY_METRIC_LABELS: Record<string, string> = {
+  weight: 'Weight', bodyFat: 'Body Fat', chest: 'Chest', waist: 'Waist',
+  hips: 'Hips', arms: 'Arms', thighs: 'Thighs',
+};
+
+function getLatestBodyValue(bodyMetrics: any[], metricName: string): number | null {
+  const sorted = [...bodyMetrics].sort((a, b) => b.date.localeCompare(a.date));
+  for (const m of sorted) {
+    if (metricName === 'weight' && m.weight != null) return m.weight;
+    if (metricName === 'bodyFat' && m.bodyFat != null) return m.bodyFat;
+    if (m.measurements) {
+      if (metricName === 'arms') {
+        const l = m.measurements.leftArm ?? m.measurements.arms;
+        const r = m.measurements.rightArm;
+        if (l != null && r != null) return Math.round(((l + r) / 2) * 10) / 10;
+        if (l != null) return l;
+        if (r != null) return r;
+      } else if (metricName === 'thighs') {
+        const l = m.measurements.leftThigh ?? m.measurements.thighs;
+        const r = m.measurements.rightThigh;
+        if (l != null && r != null) return Math.round(((l + r) / 2) * 10) / 10;
+        if (l != null) return l;
+        if (r != null) return r;
+      } else if (m.measurements[metricName] != null) {
+        return m.measurements[metricName];
+      }
+    }
+  }
+  return null;
+}
+
+function calcProgress(start: number, goal: number, current: number): number {
+  const range = goal - start;
+  if (range === 0) return current === goal ? 100 : 0;
+  return Math.max(0, Math.min(100, ((current - start) / range) * 100));
+}
+
 export default function AnalyzeScreen() {
   const scheme = useColorScheme();
   const colors = useThemeColors(scheme);
   const insets = useSafeAreaInsets();
-  const { workouts, nutrition, bodyMetrics } = useFitness();
+  const { workouts, nutrition, bodyMetrics, bodyGoals } = useFitness();
   const [activeTab, setActiveTab] = useState('Training');
 
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
@@ -233,6 +270,54 @@ export default function AnalyzeScreen() {
                       </View>
                     </View>
                   ))}
+                </View>
+
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View style={styles.bodyGoalHeader}>
+                    <Text style={[styles.cardTitle, { color: colors.text }]}>Body Goals</Text>
+                    <Pressable onPress={() => router.push('/body-goals' as any)} hitSlop={8}>
+                      <Ionicons name="settings-outline" size={18} color={colors.textTertiary} />
+                    </Pressable>
+                  </View>
+                  {bodyGoals.length === 0 ? (
+                    <Pressable onPress={() => router.push('/body-goals' as any)} style={styles.bodyGoalEmpty}>
+                      <Ionicons name="body-outline" size={24} color={colors.textTertiary} />
+                      <Text style={[styles.bodyGoalEmptyText, { color: colors.textSecondary }]}>
+                        Set target measurements to track your transformation
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <View style={styles.bodyGoalList}>
+                      {bodyGoals.map(g => {
+                        const current = getLatestBodyValue(bodyMetrics, g.metricName);
+                        const progress = current != null ? calcProgress(g.startValue, g.goalValue, current) : null;
+                        const label = BODY_METRIC_LABELS[g.metricName] || g.metricName;
+                        return (
+                          <View key={g.id} style={styles.bodyGoalRow}>
+                            <View style={styles.bodyGoalInfo}>
+                              <Text style={[styles.bodyGoalLabel, { color: colors.text }]}>{label}</Text>
+                              <Text style={[styles.bodyGoalDetail, { color: colors.textTertiary }]}>
+                                {current != null ? `${current}` : '--'} / {g.goalValue}{g.unit}
+                              </Text>
+                            </View>
+                            <View style={styles.bodyGoalProgressWrap}>
+                              <View style={[styles.bodyGoalProgressBar, { backgroundColor: colors.border }]}>
+                                <View style={[styles.bodyGoalProgressFill, {
+                                  backgroundColor: progress != null && progress >= 100 ? colors.success : colors.primary,
+                                  width: `${progress ?? 0}%`,
+                                }]} />
+                              </View>
+                              <Text style={[styles.bodyGoalPercent, {
+                                color: progress != null && progress >= 100 ? colors.success : colors.primary,
+                              }]}>
+                                {progress != null ? `${Math.round(progress)}%` : '--'}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
               </>
             )}
@@ -503,5 +588,64 @@ const styles = StyleSheet.create({
   corrBadgeText: {
     fontSize: 11,
     fontFamily: 'Outfit_600SemiBold',
+  },
+  bodyGoalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  bodyGoalEmpty: {
+    alignItems: 'center',
+    paddingVertical: 16,
+    gap: 8,
+  },
+  bodyGoalEmptyText: {
+    fontSize: 13,
+    fontFamily: 'Outfit_400Regular',
+    textAlign: 'center',
+  },
+  bodyGoalList: {
+    gap: 10,
+    marginTop: 8,
+  },
+  bodyGoalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  bodyGoalInfo: {
+    flex: 1,
+  },
+  bodyGoalLabel: {
+    fontSize: 14,
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  bodyGoalDetail: {
+    fontSize: 11,
+    fontFamily: 'Outfit_400Regular',
+    marginTop: 1,
+  },
+  bodyGoalProgressWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: 140,
+  },
+  bodyGoalProgressBar: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  bodyGoalProgressFill: {
+    height: 6,
+    borderRadius: 3,
+  },
+  bodyGoalPercent: {
+    fontSize: 13,
+    fontFamily: 'Outfit_700Bold',
+    width: 36,
+    textAlign: 'right',
   },
 });
