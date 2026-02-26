@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, Alert, ActivityIndicator, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -18,8 +18,6 @@ const MOOD_OPTIONS: { score: number; icon: keyof typeof Ionicons.glyphMap; label
   { score: 4, icon: 'happy-outline', label: 'Good' },
   { score: 5, icon: 'happy', label: 'Great' },
 ];
-
-const SLEEP_PRESETS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9];
 
 function CompletionRing({ percent, size, colors }: { percent: number; size: number; colors: any }) {
   const strokeWidth = 8;
@@ -316,34 +314,43 @@ export default function TodayScreen() {
               <Ionicons name="checkmark-circle" size={24} color={colors.success} />
             ) : null}
           </View>
-          <View style={styles.presetRow}>
-            {SLEEP_PRESETS.map((h) => (
+          <View style={styles.sleepRow}>
+            <View style={styles.stepperRow}>
               <Pressable
-                key={h}
-                onPress={() => setSleepHours(h)}
-                style={[
-                  styles.presetChip,
-                  { backgroundColor: dailyLog?.sleepHours === h ? colors.primary : colors.background, borderColor: dailyLog?.sleepHours === h ? colors.primary : colors.border },
-                ]}
+                onPress={() => setSleepHours(Math.max(0, (dailyLog?.sleepHours ?? 8) - 0.5))}
+                style={[styles.stepperBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
               >
-                <Text style={[styles.presetText, { color: dailyLog?.sleepHours === h ? '#fff' : colors.text }]}>{h}h</Text>
+                <Ionicons name="remove" size={18} color={colors.text} />
               </Pressable>
-            ))}
-          </View>
-          {dailyLog?.sleepHours ? (
+              <TextInput
+                style={[styles.sleepInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
+                value={dailyLog?.sleepHours != null ? String(dailyLog.sleepHours) : '8'}
+                keyboardType="decimal-pad"
+                onEndEditing={(e) => {
+                  const val = parseFloat(e.nativeEvent.text);
+                  if (!isNaN(val) && val >= 0 && val <= 24) setSleepHours(val);
+                }}
+              />
+              <Text style={[styles.sleepUnit, { color: colors.textSecondary }]}>hrs</Text>
+              <Pressable
+                onPress={() => setSleepHours(Math.min(24, (dailyLog?.sleepHours ?? 8) + 0.5))}
+                style={[styles.stepperBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+              >
+                <Ionicons name="add" size={18} color={colors.text} />
+              </Pressable>
+            </View>
             <View style={styles.qualityRow}>
-              <Text style={[styles.qualityLabel, { color: colors.textSecondary }]}>Quality:</Text>
               {[1, 2, 3, 4, 5].map((q) => (
                 <Pressable key={q} onPress={() => setSleepQuality(q)}>
                   <Ionicons
                     name={q <= (dailyLog?.sleepQuality || 0) ? 'star' : 'star-outline'}
-                    size={22}
+                    size={20}
                     color={q <= (dailyLog?.sleepQuality || 0) ? colors.accent : colors.textTertiary}
                   />
                 </Pressable>
               ))}
             </View>
-          ) : null}
+          </View>
         </View>
 
         {/* Mood Section */}
@@ -490,11 +497,12 @@ const styles = StyleSheet.create({
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, paddingLeft: 4 },
   checkLabel: { fontSize: 14, fontFamily: 'Outfit_500Medium', flex: 1 },
   checkDosage: { fontSize: 12, fontFamily: 'Outfit_400Regular' },
-  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  presetChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1 },
-  presetText: { fontSize: 13, fontFamily: 'Outfit_600SemiBold' },
-  qualityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
-  qualityLabel: { fontSize: 13, fontFamily: 'Outfit_500Medium', marginRight: 4 },
+  sleepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stepperBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  sleepInput: { width: 48, height: 32, borderRadius: 8, borderWidth: 1, textAlign: 'center', fontSize: 15, fontFamily: 'Outfit_600SemiBold', paddingVertical: 0 },
+  sleepUnit: { fontSize: 13, fontFamily: 'Outfit_400Regular' },
+  qualityRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   moodRow: { flexDirection: 'row', gap: 6, marginTop: 12 },
   moodBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, borderWidth: 1, gap: 4 },
   moodLabel: { fontSize: 11, fontFamily: 'Outfit_500Medium' },
