@@ -36,9 +36,13 @@ export interface NutritionEntry {
 export interface BodyMeasurements {
   chest?: number;
   waist?: number;
+  upperWaist?: number;
+  lowerWaist?: number;
   hips?: number;
   leftArm?: number;
   rightArm?: number;
+  leftForearm?: number;
+  rightForearm?: number;
   leftThigh?: number;
   rightThigh?: number;
 }

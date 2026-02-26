@@ -46,9 +46,13 @@ export const bodyMetrics = pgTable("body_metrics", {
   measurements: jsonb("measurements").$type<{
     chest?: number;
     waist?: number;
+    upperWaist?: number;
+    lowerWaist?: number;
     hips?: number;
     leftArm?: number;
     rightArm?: number;
+    leftForearm?: number;
+    rightForearm?: number;
     leftThigh?: number;
     rightThigh?: number;
   }>(),

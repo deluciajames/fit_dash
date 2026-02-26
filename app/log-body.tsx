@@ -21,15 +21,18 @@ export default function LogBodyScreen() {
   const [weight, setWeight] = useState('');
   const [bodyFat, setBodyFat] = useState('');
   const [chest, setChest] = useState('');
-  const [waist, setWaist] = useState('');
   const [hips, setHips] = useState('');
   const [leftArm, setLeftArm] = useState('');
   const [rightArm, setRightArm] = useState('');
+  const [leftForearm, setLeftForearm] = useState('');
+  const [rightForearm, setRightForearm] = useState('');
+  const [upperWaist, setUpperWaist] = useState('');
+  const [lowerWaist, setLowerWaist] = useState('');
   const [leftThigh, setLeftThigh] = useState('');
   const [rightThigh, setRightThigh] = useState('');
 
   const handleSave = async () => {
-    if (!weight && !bodyFat && !chest && !waist) {
+    if (!weight && !bodyFat && !chest && !upperWaist && !lowerWaist && !hips && !leftArm && !rightArm && !leftForearm && !rightForearm && !leftThigh && !rightThigh) {
       Alert.alert('Missing Info', 'Please enter at least one measurement.');
       return;
     }
@@ -38,10 +41,13 @@ export default function LogBodyScreen() {
 
     const measurements = {
       chest: parseFloat(chest) || undefined,
-      waist: parseFloat(waist) || undefined,
+      upperWaist: parseFloat(upperWaist) || undefined,
+      lowerWaist: parseFloat(lowerWaist) || undefined,
       hips: parseFloat(hips) || undefined,
       leftArm: parseFloat(leftArm) || undefined,
       rightArm: parseFloat(rightArm) || undefined,
+      leftForearm: parseFloat(leftForearm) || undefined,
+      rightForearm: parseFloat(rightForearm) || undefined,
       leftThigh: parseFloat(leftThigh) || undefined,
       rightThigh: parseFloat(rightThigh) || undefined,
     };
@@ -90,26 +96,41 @@ export default function LogBodyScreen() {
               <FormInput label="Chest" value={chest} onChangeText={setChest} placeholder="--" keyboardType="decimal-pad" suffix="in" />
             </View>
             <View style={styles.measureHalf}>
-              <FormInput label="Waist" value={waist} onChangeText={setWaist} placeholder="--" keyboardType="decimal-pad" suffix="in" />
-            </View>
-          </View>
-          <View style={styles.measureGrid}>
-            <View style={styles.measureHalf}>
               <FormInput label="Hips" value={hips} onChangeText={setHips} placeholder="--" keyboardType="decimal-pad" suffix="in" />
             </View>
+          </View>
+          <View style={styles.measureGrid}>
             <View style={styles.measureHalf}>
-              <FormInput label="L. Arm" value={leftArm} onChangeText={setLeftArm} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+              <FormInput label="Upper Waist" value={upperWaist} onChangeText={setUpperWaist} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+            </View>
+            <View style={styles.measureHalf}>
+              <FormInput label="Lower Waist" value={lowerWaist} onChangeText={setLowerWaist} placeholder="--" keyboardType="decimal-pad" suffix="in" />
             </View>
           </View>
           <View style={styles.measureGrid}>
             <View style={styles.measureHalf}>
-              <FormInput label="R. Arm" value={rightArm} onChangeText={setRightArm} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+              <FormInput label="L. Upper Arm" value={leftArm} onChangeText={setLeftArm} placeholder="--" keyboardType="decimal-pad" suffix="in" />
             </View>
+            <View style={styles.measureHalf}>
+              <FormInput label="R. Upper Arm" value={rightArm} onChangeText={setRightArm} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+            </View>
+          </View>
+          <View style={styles.measureGrid}>
+            <View style={styles.measureHalf}>
+              <FormInput label="L. Forearm" value={leftForearm} onChangeText={setLeftForearm} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+            </View>
+            <View style={styles.measureHalf}>
+              <FormInput label="R. Forearm" value={rightForearm} onChangeText={setRightForearm} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+            </View>
+          </View>
+          <View style={styles.measureGrid}>
             <View style={styles.measureHalf}>
               <FormInput label="L. Thigh" value={leftThigh} onChangeText={setLeftThigh} placeholder="--" keyboardType="decimal-pad" suffix="in" />
             </View>
+            <View style={styles.measureHalf}>
+              <FormInput label="R. Thigh" value={rightThigh} onChangeText={setRightThigh} placeholder="--" keyboardType="decimal-pad" suffix="in" />
+            </View>
           </View>
-          <FormInput label="R. Thigh" value={rightThigh} onChangeText={setRightThigh} placeholder="--" keyboardType="decimal-pad" suffix="in" />
         </View>
 
         <View style={{ paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 20 }} />

@@ -13,31 +13,34 @@ import { EmptyState } from '@/components/EmptyState';
 import * as analysis from '@/lib/analysis';
 
 const BODY_METRIC_LABELS: Record<string, string> = {
-  weight: 'Weight', bodyFat: 'Body Fat', chest: 'Chest', waist: 'Waist',
-  hips: 'Hips', arms: 'Arms', thighs: 'Thighs',
+  weight: 'Weight', bodyFat: 'Body Fat', chest: 'Chest',
+  upperWaist: 'Upper Waist', lowerWaist: 'Lower Waist',
+  hips: 'Hips', arms: 'Upper Arms', forearms: 'Forearms', thighs: 'Thighs',
+};
+
+const PAIRED_METRICS: Record<string, { left: string; right: string }> = {
+  arms: { left: 'leftArm', right: 'rightArm' },
+  forearms: { left: 'leftForearm', right: 'rightForearm' },
+  thighs: { left: 'leftThigh', right: 'rightThigh' },
 };
 
 function getLatestBodyValue(bodyMetrics: any[], metricName: string): number | null {
   const sorted = [...bodyMetrics].sort((a, b) => b.date.localeCompare(a.date));
   for (const m of sorted) {
-    if (metricName === 'weight' && m.weight != null) return m.weight;
-    if (metricName === 'bodyFat' && m.bodyFat != null) return m.bodyFat;
-    if (m.measurements) {
-      if (metricName === 'arms') {
-        const l = m.measurements.leftArm ?? m.measurements.arms;
-        const r = m.measurements.rightArm;
-        if (l != null && r != null) return Math.min(l, r);
-        if (l != null) return l;
-        if (r != null) return r;
-      } else if (metricName === 'thighs') {
-        const l = m.measurements.leftThigh ?? m.measurements.thighs;
-        const r = m.measurements.rightThigh;
-        if (l != null && r != null) return Math.min(l, r);
-        if (l != null) return l;
-        if (r != null) return r;
-      } else if (m.measurements[metricName] != null) {
-        return m.measurements[metricName];
-      }
+    if (metricName === 'weight') { if (m.weight != null) return m.weight; else continue; }
+    if (metricName === 'bodyFat') { if (m.bodyFat != null) return m.bodyFat; else continue; }
+    if (!m.measurements) continue;
+    const pair = PAIRED_METRICS[metricName];
+    if (pair) {
+      const l = m.measurements[pair.left];
+      const r = m.measurements[pair.right];
+      if (l != null && r != null) return Math.min(l, r);
+      if (l != null) return l;
+      if (r != null) return r;
+    } else if (m.measurements[metricName] != null) {
+      return m.measurements[metricName];
+    } else if ((metricName === 'upperWaist' || metricName === 'lowerWaist') && m.measurements.waist != null) {
+      return m.measurements.waist;
     }
   }
   return null;

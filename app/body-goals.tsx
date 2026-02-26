@@ -12,34 +12,46 @@ const METRIC_OPTIONS = [
   { name: 'weight', label: 'Weight', unit: 'lbs' },
   { name: 'bodyFat', label: 'Body Fat', unit: '%' },
   { name: 'chest', label: 'Chest', unit: 'in' },
-  { name: 'waist', label: 'Waist', unit: 'in' },
+  { name: 'upperWaist', label: 'Upper Waist', unit: 'in' },
+  { name: 'lowerWaist', label: 'Lower Waist', unit: 'in' },
   { name: 'hips', label: 'Hips', unit: 'in' },
-  { name: 'arms', label: 'Arms', unit: 'in' },
+  { name: 'arms', label: 'Upper Arms', unit: 'in' },
+  { name: 'forearms', label: 'Forearms', unit: 'in' },
   { name: 'thighs', label: 'Thighs', unit: 'in' },
 ];
+
+const PAIRED_METRICS: Record<string, { left: string; right: string }> = {
+  arms: { left: 'leftArm', right: 'rightArm' },
+  forearms: { left: 'leftForearm', right: 'rightForearm' },
+  thighs: { left: 'leftThigh', right: 'rightThigh' },
+};
+
+function getPairedValue(measurements: any, metricName: string): number | null {
+  const pair = PAIRED_METRICS[metricName];
+  if (!pair) return null;
+  const l = measurements[pair.left];
+  const r = measurements[pair.right];
+  if (l != null && r != null) return Math.min(l, r);
+  if (l != null) return l;
+  if (r != null) return r;
+  return null;
+}
+
+function getMetricValue(m: any, metricName: string): number | null {
+  if (metricName === 'weight') return m.weight ?? null;
+  if (metricName === 'bodyFat') return m.bodyFat ?? null;
+  if (!m.measurements) return null;
+  if (PAIRED_METRICS[metricName]) return getPairedValue(m.measurements, metricName);
+  if (m.measurements[metricName] != null) return m.measurements[metricName];
+  if ((metricName === 'upperWaist' || metricName === 'lowerWaist') && m.measurements.waist != null) return m.measurements.waist;
+  return null;
+}
 
 function getEarliestValue(bodyMetrics: any[], metricName: string): number | null {
   const sorted = [...bodyMetrics].sort((a, b) => a.date.localeCompare(b.date));
   for (const m of sorted) {
-    if (metricName === 'weight' && m.weight != null) return m.weight;
-    if (metricName === 'bodyFat' && m.bodyFat != null) return m.bodyFat;
-    if (m.measurements) {
-      if (metricName === 'arms') {
-        const l = m.measurements.leftArm ?? m.measurements.arms;
-        const r = m.measurements.rightArm;
-        if (l != null && r != null) return Math.min(l, r);
-        if (l != null) return l;
-        if (r != null) return r;
-      } else if (metricName === 'thighs') {
-        const l = m.measurements.leftThigh ?? m.measurements.thighs;
-        const r = m.measurements.rightThigh;
-        if (l != null && r != null) return Math.min(l, r);
-        if (l != null) return l;
-        if (r != null) return r;
-      } else if (m.measurements[metricName] != null) {
-        return m.measurements[metricName];
-      }
-    }
+    const val = getMetricValue(m, metricName);
+    if (val != null) return val;
   }
   return null;
 }
@@ -47,25 +59,8 @@ function getEarliestValue(bodyMetrics: any[], metricName: string): number | null
 function getLatestValue(bodyMetrics: any[], metricName: string): number | null {
   const sorted = [...bodyMetrics].sort((a, b) => b.date.localeCompare(a.date));
   for (const m of sorted) {
-    if (metricName === 'weight' && m.weight != null) return m.weight;
-    if (metricName === 'bodyFat' && m.bodyFat != null) return m.bodyFat;
-    if (m.measurements) {
-      if (metricName === 'arms') {
-        const l = m.measurements.leftArm ?? m.measurements.arms;
-        const r = m.measurements.rightArm;
-        if (l != null && r != null) return Math.min(l, r);
-        if (l != null) return l;
-        if (r != null) return r;
-      } else if (metricName === 'thighs') {
-        const l = m.measurements.leftThigh ?? m.measurements.thighs;
-        const r = m.measurements.rightThigh;
-        if (l != null && r != null) return Math.min(l, r);
-        if (l != null) return l;
-        if (r != null) return r;
-      } else if (m.measurements[metricName] != null) {
-        return m.measurements[metricName];
-      }
-    }
+    const val = getMetricValue(m, metricName);
+    if (val != null) return val;
   }
   return null;
 }

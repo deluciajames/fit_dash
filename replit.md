@@ -42,7 +42,7 @@ Preferred communication style: Simple, everyday language.
   - `users`: id, username, password
   - `workouts`: id, userId, date, exercises (jsonb), duration, notes, source
   - `nutrition_entries`: id, userId, date, calories, protein, carbs, fats, notes, source
-  - `body_metrics`: id, userId, date, weight, bodyFat, measurements (jsonb), source
+  - `body_metrics`: id, userId, date, weight, bodyFat, measurements (jsonb: chest, upperWaist, lowerWaist, hips, leftArm, rightArm, leftForearm, rightForearm, leftThigh, rightThigh; legacy: waist), source
   - `supplement_plans`: id, userId, name, dosage (deprecated text), amount (real), unit (text), active — user's recurring supplement list with structured numeric dosage
   - `daily_logs`: id, userId, date, supplementsTaken (jsonb), sleepHours, sleepQuality, moodScore, moodNotes, alcoholDrinks, alcoholNotes
   - `user_goals`: id, userId, calorieTarget, proteinTarget, carbsTarget, fatsTarget, workoutsPerWeek, sleepHoursTarget
