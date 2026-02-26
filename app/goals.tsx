@@ -2,10 +2,22 @@ import { View, Text, StyleSheet, useColorScheme, TextInput, Pressable, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useThemeColors } from '@/constants/colors';
 import { useFitness } from '@/context/FitnessContext';
+
+type MacroMode = 'grams' | 'percent';
+
+function gramsToPercent(grams: number, calsPerGram: number, totalCals: number): number {
+  if (!totalCals) return 0;
+  return Math.round((grams * calsPerGram / totalCals) * 100);
+}
+
+function percentToGrams(pct: number, calsPerGram: number, totalCals: number): number {
+  if (!totalCals) return 0;
+  return Math.round((pct / 100) * totalCals / calsPerGram);
+}
 
 export default function GoalsScreen() {
   const scheme = useColorScheme();
@@ -19,6 +31,7 @@ export default function GoalsScreen() {
   const [fats, setFats] = useState('');
   const [workoutsPerWeek, setWorkoutsPerWeek] = useState('');
   const [sleepHours, setSleepHours] = useState('');
+  const [macroMode, setMacroMode] = useState<MacroMode>('grams');
 
   useEffect(() => {
     if (goals) {
@@ -30,6 +43,54 @@ export default function GoalsScreen() {
       setSleepHours(goals.sleepHoursTarget?.toString() || '');
     }
   }, [goals]);
+
+  const calNum = parseInt(calories) || 0;
+
+  const displayProtein = useMemo(() => {
+    if (macroMode === 'grams') return protein;
+    const g = parseInt(protein) || 0;
+    return g && calNum ? gramsToPercent(g, 4, calNum).toString() : '';
+  }, [macroMode, protein, calNum]);
+
+  const displayCarbs = useMemo(() => {
+    if (macroMode === 'grams') return carbs;
+    const g = parseInt(carbs) || 0;
+    return g && calNum ? gramsToPercent(g, 4, calNum).toString() : '';
+  }, [macroMode, carbs, calNum]);
+
+  const displayFats = useMemo(() => {
+    if (macroMode === 'grams') return fats;
+    const g = parseInt(fats) || 0;
+    return g && calNum ? gramsToPercent(g, 9, calNum).toString() : '';
+  }, [macroMode, fats, calNum]);
+
+  const handleMacroChange = (macro: 'protein' | 'carbs' | 'fats', value: string) => {
+    const setter = macro === 'protein' ? setProtein : macro === 'carbs' ? setCarbs : setFats;
+    if (macroMode === 'grams') {
+      setter(value);
+    } else {
+      const pct = parseInt(value) || 0;
+      const calsPerGram = macro === 'fats' ? 9 : 4;
+      const grams = percentToGrams(pct, calsPerGram, calNum);
+      setter(grams.toString());
+    }
+  };
+
+  const toggleMacroMode = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setMacroMode(prev => prev === 'grams' ? 'percent' : 'grams');
+  };
+
+  const macroTotal = useMemo(() => {
+    if (macroMode !== 'percent' || !calNum) return null;
+    const p = parseInt(protein) || 0;
+    const c = parseInt(carbs) || 0;
+    const f = parseInt(fats) || 0;
+    const pPct = gramsToPercent(p, 4, calNum);
+    const cPct = gramsToPercent(c, 4, calNum);
+    const fPct = gramsToPercent(f, 9, calNum);
+    return pPct + cPct + fPct;
+  }, [macroMode, protein, carbs, fats, calNum]);
 
   const handleSave = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -81,9 +142,30 @@ export default function GoalsScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Nutrition</Text>
           </View>
           {renderField('Calories', calories, setCalories, '2000', 'kcal')}
-          {renderField('Protein', protein, setProtein, '150', 'g')}
-          {renderField('Carbs', carbs, setCarbs, '200', 'g')}
-          {renderField('Fats', fats, setFats, '65', 'g')}
+
+          <View style={styles.modeRow}>
+            <Text style={[styles.modeLabel, { color: colors.textSecondary }]}>Macros in</Text>
+            <Pressable onPress={toggleMacroMode} style={[styles.modeToggle, { backgroundColor: colors.background, borderColor: colors.border }]}>
+              <View style={[styles.modeOption, macroMode === 'grams' && { backgroundColor: colors.primary }]}>
+                <Text style={[styles.modeOptionText, { color: macroMode === 'grams' ? '#fff' : colors.textSecondary }]}>Grams</Text>
+              </View>
+              <View style={[styles.modeOption, macroMode === 'percent' && { backgroundColor: colors.primary }]}>
+                <Text style={[styles.modeOptionText, { color: macroMode === 'percent' ? '#fff' : colors.textSecondary }]}>%</Text>
+              </View>
+            </Pressable>
+          </View>
+
+          {renderField('Protein', displayProtein, (v) => handleMacroChange('protein', v), macroMode === 'grams' ? '150' : '30', macroMode === 'grams' ? 'g' : '%')}
+          {renderField('Carbs', displayCarbs, (v) => handleMacroChange('carbs', v), macroMode === 'grams' ? '200' : '40', macroMode === 'grams' ? 'g' : '%')}
+          {renderField('Fats', displayFats, (v) => handleMacroChange('fats', v), macroMode === 'grams' ? '65' : '30', macroMode === 'grams' ? 'g' : '%')}
+
+          {macroMode === 'percent' && macroTotal != null ? (
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: macroTotal === 100 ? colors.success : macroTotal > 100 ? colors.danger : colors.textSecondary }]}>
+                Total: {macroTotal}%{macroTotal !== 100 ? ` (should be 100%)` : ''}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -125,6 +207,13 @@ const styles = StyleSheet.create({
   fieldInput: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, fontFamily: 'Outfit_400Regular' },
   suffix: { fontSize: 14, fontFamily: 'Outfit_400Regular', width: 40 },
+  modeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  modeLabel: { fontSize: 13, fontFamily: 'Outfit_500Medium' },
+  modeToggle: { flexDirection: 'row', borderRadius: 8, borderWidth: 1, overflow: 'hidden' },
+  modeOption: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 7 },
+  modeOptionText: { fontSize: 13, fontFamily: 'Outfit_600SemiBold' },
+  totalRow: { marginTop: -4, marginBottom: 4 },
+  totalLabel: { fontSize: 12, fontFamily: 'Outfit_500Medium', textAlign: 'right' },
   footer: { borderTopWidth: 1, paddingHorizontal: 20, paddingTop: 16 },
   saveBtn: { borderRadius: 12, paddingVertical: 16, alignItems: 'center' },
   saveBtnText: { fontSize: 16, fontFamily: 'Outfit_700Bold', color: '#fff' },
