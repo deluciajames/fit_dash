@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, Alert, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, StyleSheet, useColorScheme, Platform, Pressable, ScrollView, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -9,8 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { useMemo, useState, useCallback } from 'react';
 
 type SupTaken = { id: string; amount: number | null; taken: boolean };
-import { getApiUrl } from '@/lib/query-client';
-import { fetch } from 'expo/fetch';
+
 import Svg, { Circle } from 'react-native-svg';
 
 const MOOD_OPTIONS: { score: number; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
@@ -67,10 +66,8 @@ export default function TodayScreen() {
   const {
     workouts, nutrition, bodyMetrics,
     supplementPlans, dailyLog, goals,
-    saveDailyLog, refreshData,
+    saveDailyLog,
   } = useFitness();
-
-  const [seedLoading, setSeedLoading] = useState(false);
 
   const today = format(new Date(), 'yyyy-MM-dd');
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
@@ -170,26 +167,6 @@ export default function TodayScreen() {
     if (checks.length === 0) return 0;
     return (checks.filter(Boolean).length / checks.length) * 100;
   }, [goals, todayCals, todayWorkouts, dailyLog, supplementPlans, supplementsTaken]);
-
-  const handleLoadMyData = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSeedLoading(true);
-    try {
-      const baseUrl = getApiUrl();
-      const url = new URL('/api/seed-data', baseUrl);
-      const res = await fetch(url.toString(), { method: 'POST', credentials: 'include' });
-      if (!res.ok) throw new Error(`Server error: ${res.status}`);
-      const data = await res.json();
-      await refreshData();
-      Alert.alert('Data Loaded', `Imported ${data.summary.workoutDays} workouts, ${data.summary.nutritionDays} nutrition days, and ${data.summary.bodyMetricDays} body metrics.`);
-    } catch (err: any) {
-      Alert.alert('Import Failed', err.message || 'Something went wrong');
-    } finally {
-      setSeedLoading(false);
-    }
-  };
-
-  const hasNoData = workouts.length === 0 && nutrition.length === 0 && bodyMetrics.length === 0;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -508,30 +485,6 @@ export default function TodayScreen() {
           </Pressable>
         </View>
 
-        {/* Seed data section */}
-        {hasNoData && (
-          <Pressable
-            onPress={handleLoadMyData}
-            disabled={seedLoading}
-            style={({ pressed }) => [
-              styles.seedButton,
-              { backgroundColor: colors.primaryMuted, borderColor: colors.primary, opacity: pressed ? 0.7 : 1 },
-              seedLoading && { opacity: 0.6 },
-            ]}
-          >
-            {seedLoading ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="cloud-download" size={20} color={colors.primary} />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.seedButtonText, { color: colors.primary }]}>
-                {seedLoading ? 'Loading...' : 'Load My Data'}
-              </Text>
-              <Text style={[styles.seedSubText, { color: colors.textTertiary }]}>Import 5000+ days of fitness data</Text>
-            </View>
-          </Pressable>
-        )}
       </ScrollView>
     </View>
   );
@@ -581,7 +534,4 @@ const styles = StyleSheet.create({
   quickRow: { flexDirection: 'row', gap: 10 },
   quickBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1 },
   quickBtnText: { fontSize: 14, fontFamily: 'Outfit_600SemiBold' },
-  seedButton: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1, gap: 12 },
-  seedButtonText: { fontSize: 15, fontFamily: 'Outfit_600SemiBold' },
-  seedSubText: { fontSize: 12, fontFamily: 'Outfit_400Regular', marginTop: 2 },
 });
