@@ -7,6 +7,8 @@ import { useFitness } from '@/context/FitnessContext';
 import { format } from 'date-fns';
 import * as Haptics from 'expo-haptics';
 import { useMemo, useState, useCallback } from 'react';
+
+type SupTaken = { id: string; dosage: string | null; taken: boolean };
 import { getApiUrl } from '@/lib/query-client';
 import { fetch } from 'expo/fetch';
 import Svg, { Circle } from 'react-native-svg';
@@ -80,16 +82,43 @@ export default function TodayScreen() {
   const todayCarbs = useMemo(() => todayNutrition.reduce((s, n) => s + n.carbs, 0), [todayNutrition]);
   const todayFats = useMemo(() => todayNutrition.reduce((s, n) => s + n.fats, 0), [todayNutrition]);
 
-  const supplementsTaken = useMemo(() => (dailyLog?.supplementsTaken as string[]) || [], [dailyLog]);
+  const supplementsTaken = useMemo((): SupTaken[] => {
+    const raw = dailyLog?.supplementsTaken;
+    if (!raw || !Array.isArray(raw)) return [];
+    if (raw.length > 0 && typeof raw[0] === 'string') {
+      return (raw as unknown as string[]).map(id => ({ id, dosage: null, taken: true }));
+    }
+    return raw as SupTaken[];
+  }, [dailyLog]);
+
+  const [editingSupId, setEditingSupId] = useState<string | null>(null);
+
+  const getSupEntry = useCallback((supId: string): SupTaken | undefined => {
+    return supplementsTaken.find(s => s.id === supId);
+  }, [supplementsTaken]);
+
+  const updateSupplement = useCallback((supId: string, updates: Partial<SupTaken>) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const current = [...supplementsTaken];
+    const idx = current.findIndex(s => s.id === supId);
+    if (idx >= 0) {
+      current[idx] = { ...current[idx], ...updates };
+    } else {
+      const plan = supplementPlans.find(p => p.id === supId);
+      current.push({ id: supId, dosage: plan?.dosage || null, taken: true, ...updates });
+    }
+    saveDailyLog({ date: today, supplementsTaken: current });
+  }, [supplementsTaken, supplementPlans, today, saveDailyLog]);
 
   const toggleSupplement = useCallback((supId: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const current = (dailyLog?.supplementsTaken as string[]) || [];
-    const updated = current.includes(supId)
-      ? current.filter(id => id !== supId)
-      : [...current, supId];
-    saveDailyLog({ date: today, supplementsTaken: updated });
-  }, [dailyLog, today, saveDailyLog]);
+    const entry = getSupEntry(supId);
+    if (entry) {
+      updateSupplement(supId, { taken: !entry.taken });
+    } else {
+      const plan = supplementPlans.find(p => p.id === supId);
+      updateSupplement(supId, { dosage: plan?.dosage || null, taken: true });
+    }
+  }, [getSupEntry, updateSupplement, supplementPlans]);
 
   const setMood = useCallback((score: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -125,7 +154,10 @@ export default function TodayScreen() {
     }
     const activeSupps = supplementPlans.filter(s => s.active);
     if (activeSupps.length > 0) {
-      const allTaken = activeSupps.every(s => supplementsTaken.includes(s.id));
+      const allTaken = activeSupps.every(s => {
+        const entry = supplementsTaken.find(t => t.id === s.id);
+        return entry?.taken === true;
+      });
       checks.push(allTaken);
     }
     if (dailyLog?.moodScore) {
@@ -264,11 +296,11 @@ export default function TodayScreen() {
               <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
                 {supplementPlans.filter(s => s.active).length === 0
                   ? 'No plan set'
-                  : `${supplementsTaken.length}/${supplementPlans.filter(s => s.active).length} taken`}
+                  : `${supplementsTaken.filter(s => s.taken).length}/${supplementPlans.filter(s => s.active).length} taken`}
               </Text>
             </View>
             {supplementPlans.filter(s => s.active).length > 0 &&
-              supplementsTaken.length === supplementPlans.filter(s => s.active).length ? (
+              supplementsTaken.filter(s => s.taken).length === supplementPlans.filter(s => s.active).length ? (
               <Ionicons name="checkmark-circle" size={24} color={colors.success} />
             ) : (
               <Pressable onPress={() => router.push('/supplement-plan' as any)} hitSlop={8}>
@@ -276,25 +308,45 @@ export default function TodayScreen() {
               </Pressable>
             )}
           </View>
-          {supplementPlans.filter(s => s.active).map((sup) => (
-            <Pressable
-              key={sup.id}
-              style={styles.checkRow}
-              onPress={() => toggleSupplement(sup.id)}
-            >
-              <Ionicons
-                name={supplementsTaken.includes(sup.id) ? 'checkbox' : 'square-outline'}
-                size={22}
-                color={supplementsTaken.includes(sup.id) ? colors.success : colors.textTertiary}
-              />
-              <Text style={[styles.checkLabel, { color: colors.text, textDecorationLine: supplementsTaken.includes(sup.id) ? 'line-through' : 'none', opacity: supplementsTaken.includes(sup.id) ? 0.6 : 1 }]}>
-                {sup.name}
-              </Text>
-              {sup.dosage ? (
-                <Text style={[styles.checkDosage, { color: colors.textTertiary }]}>{sup.dosage}</Text>
-              ) : null}
-            </Pressable>
-          ))}
+          {supplementPlans.filter(s => s.active).map((sup) => {
+            const entry = getSupEntry(sup.id);
+            const isTaken = entry?.taken === true;
+            const actualDosage = entry?.dosage ?? sup.dosage;
+            const isEditing = editingSupId === sup.id;
+            const dosageDiffers = entry?.dosage != null && entry.dosage !== sup.dosage;
+            return (
+              <View key={sup.id} style={styles.supRow}>
+                <Pressable style={styles.supCheckArea} onPress={() => toggleSupplement(sup.id)}>
+                  <Ionicons
+                    name={isTaken ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={isTaken ? colors.success : colors.textTertiary}
+                  />
+                  <Text style={[styles.checkLabel, { color: colors.text, opacity: isTaken ? 0.8 : 1 }]}>
+                    {sup.name}
+                  </Text>
+                </Pressable>
+                {isEditing ? (
+                  <TextInput
+                    style={[styles.supDosageInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.primary }]}
+                    defaultValue={actualDosage || ''}
+                    autoFocus
+                    onEndEditing={(e) => {
+                      updateSupplement(sup.id, { dosage: e.nativeEvent.text || null });
+                      setEditingSupId(null);
+                    }}
+                    onBlur={() => setEditingSupId(null)}
+                  />
+                ) : (
+                  <Pressable onPress={() => setEditingSupId(sup.id)} hitSlop={6}>
+                    <Text style={[styles.supDosageText, { color: dosageDiffers ? colors.accent : colors.textTertiary }]}>
+                      {actualDosage || 'set dose'}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
         </View>
 
         {/* Sleep Section */}
@@ -494,9 +546,11 @@ const styles = StyleSheet.create({
   sectionSub: { fontSize: 12, fontFamily: 'Outfit_400Regular', marginTop: 1 },
   progressBarBg: { height: 4, borderRadius: 2, marginTop: 12 },
   progressBarFill: { height: 4, borderRadius: 2 },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, paddingLeft: 4 },
+  supRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12 },
+  supCheckArea: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, paddingLeft: 4 },
   checkLabel: { fontSize: 14, fontFamily: 'Outfit_500Medium', flex: 1 },
-  checkDosage: { fontSize: 12, fontFamily: 'Outfit_400Regular' },
+  supDosageInput: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, fontFamily: 'Outfit_400Regular', width: 80, textAlign: 'center' },
+  supDosageText: { fontSize: 13, fontFamily: 'Outfit_500Medium', paddingVertical: 4, paddingHorizontal: 6 },
   sleepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
   stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepperBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
