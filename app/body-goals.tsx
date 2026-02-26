@@ -18,6 +18,32 @@ const METRIC_OPTIONS = [
   { name: 'thighs', label: 'Thighs', unit: 'in' },
 ];
 
+function getEarliestValue(bodyMetrics: any[], metricName: string): number | null {
+  const sorted = [...bodyMetrics].sort((a, b) => a.date.localeCompare(b.date));
+  for (const m of sorted) {
+    if (metricName === 'weight' && m.weight != null) return m.weight;
+    if (metricName === 'bodyFat' && m.bodyFat != null) return m.bodyFat;
+    if (m.measurements) {
+      if (metricName === 'arms') {
+        const l = m.measurements.leftArm ?? m.measurements.arms;
+        const r = m.measurements.rightArm;
+        if (l != null && r != null) return Math.round(((l + r) / 2) * 10) / 10;
+        if (l != null) return l;
+        if (r != null) return r;
+      } else if (metricName === 'thighs') {
+        const l = m.measurements.leftThigh ?? m.measurements.thighs;
+        const r = m.measurements.rightThigh;
+        if (l != null && r != null) return Math.round(((l + r) / 2) * 10) / 10;
+        if (l != null) return l;
+        if (r != null) return r;
+      } else if (m.measurements[metricName] != null) {
+        return m.measurements[metricName];
+      }
+    }
+  }
+  return null;
+}
+
 function getLatestValue(bodyMetrics: any[], metricName: string): number | null {
   const sorted = [...bodyMetrics].sort((a, b) => b.date.localeCompare(a.date));
   for (const m of sorted) {
@@ -61,6 +87,18 @@ export default function BodyGoalsScreen() {
   const [startValue, setStartValue] = useState('');
   const [goalValue, setGoalValue] = useState('');
   const [note, setNote] = useState('');
+
+  const suggestedStart = useMemo(() => {
+    const val = getEarliestValue(bodyMetrics, selectedMetric.name);
+    return val != null ? String(val) : '';
+  }, [bodyMetrics, selectedMetric]);
+
+  const selectMetric = (m: typeof METRIC_OPTIONS[number]) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSelectedMetric(m);
+    const earliest = getEarliestValue(bodyMetrics, m.name);
+    setStartValue(earliest != null ? String(earliest) : '');
+  };
 
   const goalsWithProgress = useMemo(() => {
     return bodyGoals.map(g => {
@@ -188,7 +226,7 @@ export default function BodyGoalsScreen() {
           {METRIC_OPTIONS.map((m) => (
             <Pressable
               key={m.name}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSelectedMetric(m); }}
+              onPress={() => selectMetric(m)}
               style={[
                 styles.metricChip,
                 {
@@ -209,8 +247,8 @@ export default function BodyGoalsScreen() {
             <Text style={[styles.inputLabel, { color: colors.textTertiary }]}>Start ({selectedMetric.unit})</Text>
             <TextInput
               style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
-              placeholder="0"
-              placeholderTextColor={colors.textTertiary}
+              placeholder={suggestedStart || '0'}
+              placeholderTextColor={suggestedStart ? colors.textSecondary : colors.textTertiary}
               value={startValue}
               onChangeText={setStartValue}
               keyboardType="decimal-pad"
