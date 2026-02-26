@@ -26,13 +26,13 @@ function getLatestBodyValue(bodyMetrics: any[], metricName: string): number | nu
       if (metricName === 'arms') {
         const l = m.measurements.leftArm ?? m.measurements.arms;
         const r = m.measurements.rightArm;
-        if (l != null && r != null) return Math.round(((l + r) / 2) * 10) / 10;
+        if (l != null && r != null) return Math.min(l, r);
         if (l != null) return l;
         if (r != null) return r;
       } else if (metricName === 'thighs') {
         const l = m.measurements.leftThigh ?? m.measurements.thighs;
         const r = m.measurements.rightThigh;
-        if (l != null && r != null) return Math.round(((l + r) / 2) * 10) / 10;
+        if (l != null && r != null) return Math.min(l, r);
         if (l != null) return l;
         if (r != null) return r;
       } else if (m.measurements[metricName] != null) {
