@@ -43,7 +43,7 @@ Preferred communication style: Simple, everyday language.
   - `workouts`: id, userId, date, exercises (jsonb), duration, notes, source
   - `nutrition_entries`: id, userId, date, calories, protein, carbs, fats, notes, source
   - `body_metrics`: id, userId, date, weight, bodyFat, measurements (jsonb), source
-  - `supplement_plans`: id, userId, name, dosage, active — user's recurring supplement list
+  - `supplement_plans`: id, userId, name, dosage (deprecated text), amount (real), unit (text), active — user's recurring supplement list with structured numeric dosage
   - `daily_logs`: id, userId, date, supplementsTaken (jsonb), sleepHours, sleepQuality, moodScore, moodNotes, alcoholDrinks, alcoholNotes
   - `user_goals`: id, userId, calorieTarget, proteinTarget, carbsTarget, fatsTarget, workoutsPerWeek, sleepHoursTarget
 - **Migrations**: Drizzle Kit configured to output to `./migrations` directory

@@ -241,7 +241,7 @@ export async function saveSupplementPlan(userId: string, plan: any) {
   if (existing.length > 0) {
     await db
       .update(supplementPlans)
-      .set({ name: plan.name, dosage: plan.dosage, active: plan.active ?? true })
+      .set({ name: plan.name, dosage: plan.dosage, amount: plan.amount ?? null, unit: plan.unit ?? null, active: plan.active ?? true })
       .where(eq(supplementPlans.id, plan.id));
   } else {
     await db.insert(supplementPlans).values({
@@ -249,6 +249,8 @@ export async function saveSupplementPlan(userId: string, plan: any) {
       userId,
       name: plan.name,
       dosage: plan.dosage || null,
+      amount: plan.amount ?? null,
+      unit: plan.unit ?? null,
       active: plan.active ?? true,
     });
   }

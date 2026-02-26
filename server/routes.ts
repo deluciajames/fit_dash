@@ -371,6 +371,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       id: s.id,
       name: s.name,
       dosage: s.dosage,
+      amount: s.amount,
+      unit: s.unit,
       active: s.active,
     })));
   });

@@ -8,26 +8,39 @@ import * as Haptics from 'expo-haptics';
 import { useThemeColors } from '@/constants/colors';
 import { useFitness } from '@/context/FitnessContext';
 
+const UNIT_OPTIONS = ['g', 'mg', 'mcg', 'IU', 'ml', 'capsule', 'tablet', 'scoop'];
+
+function formatDosage(item: { amount?: number | null; unit?: string | null; dosage?: string | null }): string {
+  if (item.amount != null && item.unit) return `${item.amount} ${item.unit}`;
+  if (item.dosage) return item.dosage;
+  return '';
+}
+
 export default function SupplementPlanScreen() {
   const scheme = useColorScheme();
   const colors = useThemeColors(scheme);
   const insets = useSafeAreaInsets();
   const { supplementPlans, addSupplementPlan, deleteSupplementPlan } = useFitness();
   const [name, setName] = useState('');
-  const [dosage, setDosage] = useState('');
+  const [amount, setAmount] = useState('');
+  const [unit, setUnit] = useState('mg');
 
   const handleAdd = async () => {
     if (!name.trim()) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const numAmount = parseFloat(amount);
+    const hasAmount = Number.isFinite(numAmount);
     await addSupplementPlan({
       id: Crypto.randomUUID(),
       userId: '',
       name: name.trim(),
-      dosage: dosage.trim() || null,
+      dosage: hasAmount && unit ? `${numAmount} ${unit}` : null,
+      amount: hasAmount ? numAmount : null,
+      unit: hasAmount ? (unit || null) : null,
       active: true,
     });
     setName('');
-    setDosage('');
+    setAmount('');
   };
 
   const handleDelete = async (id: string) => {
@@ -56,22 +69,25 @@ export default function SupplementPlanScreen() {
         keyExtractor={(item) => item.id}
         scrollEnabled={!!supplementPlans.length}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <View style={[styles.planItem, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={styles.planInfo}>
-              <Ionicons name="medical" size={20} color={colors.primary} />
-              <View style={styles.planText}>
-                <Text style={[styles.planName, { color: colors.text }]}>{item.name}</Text>
-                {item.dosage ? (
-                  <Text style={[styles.planDosage, { color: colors.textSecondary }]}>{item.dosage}</Text>
-                ) : null}
+        renderItem={({ item }) => {
+          const dose = formatDosage(item);
+          return (
+            <View style={[styles.planItem, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={styles.planInfo}>
+                <Ionicons name="medical" size={20} color={colors.primary} />
+                <View style={styles.planText}>
+                  <Text style={[styles.planName, { color: colors.text }]}>{item.name}</Text>
+                  {dose ? (
+                    <Text style={[styles.planDosage, { color: colors.textSecondary }]}>{dose}</Text>
+                  ) : null}
+                </View>
               </View>
+              <Pressable onPress={() => handleDelete(item.id)} hitSlop={8}>
+                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+              </Pressable>
             </View>
-            <Pressable onPress={() => handleDelete(item.id)} hitSlop={8}>
-              <Ionicons name="trash-outline" size={20} color={colors.danger} />
-            </Pressable>
-          </View>
-        )}
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="medical-outline" size={40} color={colors.textTertiary} />
@@ -81,24 +97,42 @@ export default function SupplementPlanScreen() {
       />
 
       <View style={[styles.addSection, { backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 12 }]}>
-        <View style={styles.inputRow}>
+        <TextInput
+          style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border, marginBottom: 8 }]}
+          placeholder="Supplement name"
+          placeholderTextColor={colors.textTertiary}
+          value={name}
+          onChangeText={setName}
+        />
+        <View style={styles.dosageRow}>
           <TextInput
-            style={[styles.input, styles.inputName, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
-            placeholder="Supplement name"
+            style={[styles.input, styles.amountInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
+            placeholder="Amount"
             placeholderTextColor={colors.textTertiary}
-            value={name}
-            onChangeText={setName}
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="decimal-pad"
           />
-          <TextInput
-            style={[styles.input, styles.inputDosage, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
-            placeholder="Dosage"
-            placeholderTextColor={colors.textTertiary}
-            value={dosage}
-            onChangeText={setDosage}
-          />
+          <View style={styles.unitRow}>
+            {UNIT_OPTIONS.map((u) => (
+              <Pressable
+                key={u}
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setUnit(u); }}
+                style={[
+                  styles.unitChip,
+                  {
+                    backgroundColor: unit === u ? colors.primary : colors.background,
+                    borderColor: unit === u ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.unitChipText, { color: unit === u ? '#fff' : colors.textSecondary }]}>{u}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
         <Pressable
-          style={[styles.addBtn, { backgroundColor: name.trim() ? colors.primary : colors.border }]}
+          style={[styles.addBtn, { backgroundColor: name.trim() ? colors.primary : colors.border, marginTop: 10 }]}
           onPress={handleAdd}
           disabled={!name.trim()}
         >
@@ -124,10 +158,12 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { fontSize: 15, fontFamily: 'Outfit_500Medium', marginTop: 12 },
   addSection: { borderTopWidth: 1, paddingHorizontal: 20, paddingTop: 16 },
-  inputRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: 'Outfit_400Regular' },
-  inputName: { flex: 2 },
-  inputDosage: { flex: 1 },
+  dosageRow: { gap: 8 },
+  amountInput: { marginBottom: 8 },
+  unitRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  unitChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1 },
+  unitChipText: { fontSize: 12, fontFamily: 'Outfit_600SemiBold' },
   addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingVertical: 14, gap: 6 },
   addBtnText: { fontSize: 15, fontFamily: 'Outfit_600SemiBold' },
 });

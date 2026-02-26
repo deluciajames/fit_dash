@@ -60,6 +60,8 @@ export const supplementPlans = pgTable("supplement_plans", {
   userId: varchar("user_id").notNull().references(() => users.id),
   name: text("name").notNull(),
   dosage: text("dosage"),
+  amount: real("amount"),
+  unit: text("unit"),
   active: boolean("active").notNull().default(true),
 });
 
@@ -67,7 +69,7 @@ export const dailyLogs = pgTable("daily_logs", {
   id: varchar("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id),
   date: text("date").notNull(),
-  supplementsTaken: jsonb("supplements_taken").$type<{ id: string; dosage: string | null; taken: boolean }[]>().default(sql`'[]'::jsonb`),
+  supplementsTaken: jsonb("supplements_taken").$type<{ id: string; amount: number | null; taken: boolean }[]>().default(sql`'[]'::jsonb`),
   sleepHours: real("sleep_hours"),
   sleepQuality: integer("sleep_quality"),
   moodScore: integer("mood_score"),
