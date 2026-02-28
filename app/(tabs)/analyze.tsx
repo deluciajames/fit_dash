@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { subDays, subMonths, format } from 'date-fns';
 import { useThemeColors } from '@/constants/colors';
 import { useFitness } from '@/context/FitnessContext';
 import { SectionHeader } from '@/components/SectionHeader';
@@ -11,6 +12,15 @@ import { MiniChart } from '@/components/MiniChart';
 import { SegmentedControl } from '@/components/FormInput';
 import { EmptyState } from '@/components/EmptyState';
 import * as analysis from '@/lib/analysis';
+
+const DATE_RANGES = [
+  { label: '30d', days: 30 },
+  { label: '60d', days: 60 },
+  { label: '90d', days: 90 },
+  { label: '6mo', days: 180 },
+  { label: '1yr', days: 365 },
+  { label: 'All', days: 0 },
+] as const;
 
 const BODY_METRIC_LABELS: Record<string, string> = {
   weight: 'Weight', bodyFat: 'Body Fat', chest: 'Chest',
@@ -58,6 +68,7 @@ export default function AnalyzeScreen() {
   const insets = useSafeAreaInsets();
   const { workouts, nutrition, bodyMetrics, bodyGoals } = useFitness();
   const [activeTab, setActiveTab] = useState('Training');
+  const [bodyDateRange, setBodyDateRange] = useState(0);
 
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
 
@@ -65,9 +76,18 @@ export default function AnalyzeScreen() {
   const volumeByMG = useMemo(() => analysis.volumeByMuscleGroup(workouts, 7), [workouts]);
   const repDist = useMemo(() => analysis.repRangeDistribution(workouts, 30), [workouts]);
   const corrData = useMemo(() => analysis.correlationData(workouts, nutrition, 12), [workouts, nutrition]);
-  const weightTrend = useMemo(() => analysis.weightTrend(bodyMetrics), [bodyMetrics]);
-  const bfTrend = useMemo(() => analysis.bodyFatTrend(bodyMetrics), [bodyMetrics]);
-  const lbmTrend = useMemo(() => analysis.leanMassTrend(bodyMetrics), [bodyMetrics]);
+  const weightTrendAll = useMemo(() => analysis.weightTrend(bodyMetrics), [bodyMetrics]);
+  const bfTrendAll = useMemo(() => analysis.bodyFatTrend(bodyMetrics), [bodyMetrics]);
+  const lbmTrendAll = useMemo(() => analysis.leanMassTrend(bodyMetrics), [bodyMetrics]);
+
+  const bodyDateCutoff = useMemo(() => {
+    if (bodyDateRange === 0) return null;
+    return format(subDays(new Date(), bodyDateRange), 'yyyy-MM-dd');
+  }, [bodyDateRange]);
+
+  const weightTrend = useMemo(() => bodyDateCutoff ? weightTrendAll.filter(d => d.date >= bodyDateCutoff) : weightTrendAll, [weightTrendAll, bodyDateCutoff]);
+  const bfTrend = useMemo(() => bodyDateCutoff ? bfTrendAll.filter(d => d.date >= bodyDateCutoff) : bfTrendAll, [bfTrendAll, bodyDateCutoff]);
+  const lbmTrend = useMemo(() => bodyDateCutoff ? lbmTrendAll.filter(d => d.date >= bodyDateCutoff) : lbmTrendAll, [lbmTrendAll, bodyDateCutoff]);
   const nutAvg7 = useMemo(() => analysis.nutritionAverages(nutrition, 7), [nutrition]);
   const nutAvg30 = useMemo(() => analysis.nutritionAverages(nutrition, 30), [nutrition]);
 
@@ -237,6 +257,23 @@ export default function AnalyzeScreen() {
               />
             ) : (
               <>
+                <View style={styles.dateFilterRow}>
+                  {DATE_RANGES.map((r) => (
+                    <Pressable
+                      key={r.days}
+                      onPress={() => setBodyDateRange(r.days)}
+                      style={[
+                        styles.dateFilterChip,
+                        { backgroundColor: bodyDateRange === r.days ? colors.primary : colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.dateFilterText, { color: bodyDateRange === r.days ? '#fff' : colors.textSecondary }]}>
+                        {r.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
                 {weightTrend.length > 2 ? (
                   <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <Text style={[styles.cardTitle, { color: colors.text }]}>Weight Over Time</Text>
@@ -608,6 +645,21 @@ const styles = StyleSheet.create({
   },
   corrBadgeText: {
     fontSize: 11,
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  dateFilterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4,
+  },
+  dateFilterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  dateFilterText: {
+    fontSize: 13,
     fontFamily: 'Outfit_600SemiBold',
   },
   bodyGoalHeader: {
