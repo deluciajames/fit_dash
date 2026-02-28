@@ -67,6 +67,7 @@ export default function AnalyzeScreen() {
   const corrData = useMemo(() => analysis.correlationData(workouts, nutrition, 12), [workouts, nutrition]);
   const weightTrend = useMemo(() => analysis.weightTrend(bodyMetrics), [bodyMetrics]);
   const bfTrend = useMemo(() => analysis.bodyFatTrend(bodyMetrics), [bodyMetrics]);
+  const lbmTrend = useMemo(() => analysis.leanMassTrend(bodyMetrics), [bodyMetrics]);
   const nutAvg7 = useMemo(() => analysis.nutritionAverages(nutrition, 7), [nutrition]);
   const nutAvg30 = useMemo(() => analysis.nutritionAverages(nutrition, 30), [nutrition]);
 
@@ -258,6 +259,23 @@ export default function AnalyzeScreen() {
                     <Text style={[styles.cardTitle, { color: colors.text }]}>Body Fat Trend</Text>
                     <View style={styles.chartWrap}>
                       <MiniChart data={bfTrend.map(d => d.bodyFat)} color={colors.accent} height={80} width={300} />
+                    </View>
+                  </View>
+                ) : null}
+
+                {lbmTrend.length > 2 ? (
+                  <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <Text style={[styles.cardTitle, { color: colors.text }]}>Lean Body Mass</Text>
+                    <View style={styles.chartWrap}>
+                      <MiniChart data={lbmTrend.map(d => d.leanMass)} color={colors.primary} height={80} width={300} />
+                    </View>
+                    <View style={styles.rangeRow}>
+                      <Text style={[styles.rangeText, { color: colors.textTertiary }]}>
+                        Low: {Math.min(...lbmTrend.map(d => d.leanMass))} lbs
+                      </Text>
+                      <Text style={[styles.rangeText, { color: colors.textTertiary }]}>
+                        High: {Math.max(...lbmTrend.map(d => d.leanMass))} lbs
+                      </Text>
                     </View>
                   </View>
                 ) : null}

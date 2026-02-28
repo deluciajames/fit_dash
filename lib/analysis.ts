@@ -215,6 +215,13 @@ export function bodyFatTrend(bodyMetrics: BodyMetric[]): { date: string; bodyFat
     .map(b => ({ date: b.date, bodyFat: b.bodyFat!, source: b.source }));
 }
 
+export function leanMassTrend(bodyMetrics: BodyMetric[]): { date: string; leanMass: number }[] {
+  return bodyMetrics
+    .filter(b => b.weight != null && b.bodyFat != null)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(b => ({ date: b.date, leanMass: Math.round(b.weight! * (1 - b.bodyFat! / 100) * 10) / 10 }));
+}
+
 export function rateOfChange(data: { date: string; weight: number }[]): { weekly: number; monthly: number } | null {
   if (data.length < 2) return null;
   const recent = data.slice(-7);
